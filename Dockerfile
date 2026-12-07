@@ -26,3 +26,4 @@ COPY --from=frontend-builder /frontend/dist ./static
 EXPOSE 8000
 
 CMD ["/bin/sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+# rebuilt Mon Dec  7 23:51:13 UTC 2026
