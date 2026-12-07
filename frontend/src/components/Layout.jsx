@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import axios from 'axios'
+import { useAuth } from '../AuthContext'
 
 const navItems = [
   { path: '/dashboard', icon: '🏠', label: 'Dashboard' },
@@ -173,8 +174,14 @@ const styles = {
 
 export default function Layout({ children }) {
   const navigate = useNavigate()
+  const { user, signOut } = useAuth()
   const [refreshing, setRefreshing] = useState(false)
   const [toast, setToast] = useState(null)
+
+  const handleSignOut = async () => {
+    await signOut()
+    navigate('/login')
+  }
 
   const handleRefresh = async () => {
     setRefreshing(true)
@@ -238,6 +245,19 @@ export default function Layout({ children }) {
         <div style={styles.sidebarFooter}>
           <span style={styles.statusDot}></span>
           API Connected
+        </div>
+
+        {/* User info + logout */}
+        <div style={{ padding: '12px 16px', borderTop: '1px solid #E0E0E0' }}>
+          <div style={{ fontSize: 11, color: '#888', marginBottom: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {user?.email}
+          </div>
+          <button
+            onClick={handleSignOut}
+            style={{ width: '100%', padding: '7px', background: '#FFF3F3', color: '#D32F2F', border: '1px solid #FFCDD2', borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+          >
+            🚪 Déconnexion
+          </button>
         </div>
       </aside>
 

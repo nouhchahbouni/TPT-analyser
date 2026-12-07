@@ -5,6 +5,7 @@ import axios from 'axios'
 import App from './App.jsx'
 import './index.css'
 import { installMockFallback } from './mockApi.js'
+import { AuthProvider } from './AuthContext.jsx'
 
 // Point axios to Railway backend if VITE_API_URL is set, otherwise same origin
 const apiBase = import.meta.env.VITE_API_URL || ''
@@ -18,7 +19,9 @@ installMockFallback()
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
-      <App />
+      <AuthProvider>
+        <App />
+      </AuthProvider>
     </BrowserRouter>
   </React.StrictMode>
 )
