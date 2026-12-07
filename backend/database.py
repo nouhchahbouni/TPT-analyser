@@ -253,6 +253,28 @@ async def get_product_by_id(product_id: int) -> Optional[Dict]:
                 return dict(row) if row else None
 
 
+# ─────────────────────────────── get_product_by_url ─────────────────────────
+
+async def get_product_by_url(url: str) -> Optional[Dict]:
+    """Fetch a single product by URL."""
+    if not url:
+        return None
+    if DATABASE_URL:
+        conn = await _pg_conn()
+        try:
+            row = await conn.fetchrow("SELECT * FROM products WHERE url = $1", url)
+            return dict(row) if row else None
+        finally:
+            await conn.close()
+    else:
+        import aiosqlite
+        async with aiosqlite.connect(DB_PATH) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute("SELECT * FROM products WHERE url = ?", (url,)) as cursor:
+                row = await cursor.fetchone()
+                return dict(row) if row else None
+
+
 # ─────────────────────────────── get_categories ──────────────────────────────
 
 async def get_categories() -> List[Dict]:

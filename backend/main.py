@@ -9,6 +9,8 @@ from fastapi.responses import StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 import io
 import csv
+import asyncio
+import random
 from typing import Optional, List
 from datetime import datetime
 
@@ -16,6 +18,36 @@ import database as db
 import scraper as sc
 from calculator import enrich_product, get_momentum_label
 from models import SaveProductRequest, DashboardStats
+
+# ─────────────────────── Auto-scraping state ──────────────────────────────────
+_auto_scrape_status = {
+    "running": False,
+    "current_keyword": "",
+    "done": 0,
+    "total": 0,
+    "new_products": 0,
+    "updated_products": 0,
+    "last_run": "",
+    "next_run": "",
+    "errors": 0,
+}
+
+# Keywords à scraper automatiquement toutes les 24h
+AUTO_KEYWORDS = [
+    "math", "reading", "science", "writing", "social studies",
+    "kindergarten", "first grade", "second grade", "third grade",
+    "fourth grade", "fifth grade", "middle school", "high school",
+    "ela", "phonics", "sight words", "multiplication", "fractions",
+    "geometry", "algebra", "biology", "chemistry", "physics",
+    "history", "geography", "social emotional learning", "sel",
+    "back to school", "classroom management", "teacher tools",
+    "lesson plans", "worksheets", "task cards", "boom cards",
+    "digital activities", "google slides", "distance learning",
+    "special education", "speech therapy", "gifted", "esl",
+    "centers", "morning work", "homework", "assessment",
+    "graphic organizers", "anchor charts", "vocabulary",
+    "comprehension", "fluency", "word problems", "number sense",
+]
 
 app = FastAPI(title="TPT Analyzer API", version="1.0.0")
 
@@ -28,6 +60,78 @@ app.add_middleware(
 )
 
 
+async def _run_auto_scrape():
+    """Scrape tous les keywords automatiquement et met à jour la DB."""
+    global _auto_scrape_status
+    if _auto_scrape_status["running"]:
+        print("[auto-scrape] Already running, skipping.")
+        return
+
+    _auto_scrape_status["running"] = True
+    _auto_scrape_status["done"] = 0
+    _auto_scrape_status["total"] = len(AUTO_KEYWORDS)
+    _auto_scrape_status["new_products"] = 0
+    _auto_scrape_status["updated_products"] = 0
+    _auto_scrape_status["errors"] = 0
+    _auto_scrape_status["last_run"] = datetime.now().isoformat()
+
+    print(f"[auto-scrape] Starting — {len(AUTO_KEYWORDS)} keywords to scrape")
+
+    for keyword in AUTO_KEYWORDS:
+        try:
+            _auto_scrape_status["current_keyword"] = keyword
+            print(f"[auto-scrape] Scraping keyword: {keyword}")
+
+            loop = asyncio.get_event_loop()
+            products = await loop.run_in_executor(None, sc.scrape_keyword_sync, keyword, 40)
+
+            for p in products:
+                try:
+                    # Vérifie si le produit existe déjà
+                    existing = await db.get_product_by_url(p.get("url", ""))
+                    await db.upsert_product(p)
+                    if existing:
+                        _auto_scrape_status["updated_products"] += 1
+                    else:
+                        _auto_scrape_status["new_products"] += 1
+                except Exception as e:
+                    print(f"[auto-scrape] upsert error: {e}")
+                    _auto_scrape_status["errors"] += 1
+
+            _auto_scrape_status["done"] += 1
+
+            # Délai aléatoire entre 3 et 8 secondes pour éviter la détection
+            delay = random.uniform(3, 8)
+            print(f"[auto-scrape] Done '{keyword}' ({len(products)} products) — waiting {delay:.1f}s")
+            await asyncio.sleep(delay)
+
+        except Exception as e:
+            print(f"[auto-scrape] Error on keyword '{keyword}': {e}")
+            _auto_scrape_status["errors"] += 1
+            _auto_scrape_status["done"] += 1
+            await asyncio.sleep(5)
+
+    _auto_scrape_status["running"] = False
+    _auto_scrape_status["current_keyword"] = ""
+    print(f"[auto-scrape] Done — {_auto_scrape_status['new_products']} new, {_auto_scrape_status['updated_products']} updated")
+
+
+async def _auto_scrape_loop():
+    """Boucle infinie : scrape toutes les 24h."""
+    # Attendre 60s au démarrage pour laisser le serveur s'initialiser
+    await asyncio.sleep(60)
+    while True:
+        try:
+            await _run_auto_scrape()
+        except Exception as e:
+            print(f"[auto-scrape-loop] Unexpected error: {e}")
+        # Attendre 24h avant le prochain scrape
+        next_run = datetime.now().isoformat()
+        _auto_scrape_status["next_run"] = next_run
+        print("[auto-scrape-loop] Next run in 24h")
+        await asyncio.sleep(24 * 3600)
+
+
 @app.on_event("startup")
 async def startup():
     try:
@@ -38,6 +142,10 @@ async def startup():
         await sc.preload_demo_data()
     except Exception as e:
         print(f"[startup] preload failed (non-fatal): {e}")
+
+    # Lancer la boucle de scraping automatique en background
+    asyncio.create_task(_auto_scrape_loop())
+    print("[startup] Auto-scrape loop started (first run in 60s)")
 
 
 # ─────────────────────────────── Products ─────────────────────────────────────
@@ -240,6 +348,25 @@ async def delete_saved(saved_id: int):
 
 
 # ─────────────────────────────── Scraping ─────────────────────────────────────
+
+@app.get("/api/scrape/auto/status")
+async def auto_scrape_status():
+    """Statut du scraping automatique."""
+    return {
+        **_auto_scrape_status,
+        "keywords_total": len(AUTO_KEYWORDS),
+        "keywords_list": AUTO_KEYWORDS,
+    }
+
+
+@app.post("/api/scrape/auto/start")
+async def auto_scrape_start():
+    """Lancer manuellement un cycle de scraping."""
+    if _auto_scrape_status["running"]:
+        return {"status": "already_running", **_auto_scrape_status}
+    asyncio.create_task(_run_auto_scrape())
+    return {"status": "started", "keywords": len(AUTO_KEYWORDS)}
+
 
 @app.post("/api/scrape/keyword")
 async def scrape_keyword_endpoint(q: str, background_tasks: BackgroundTasks, sync: bool = False):
