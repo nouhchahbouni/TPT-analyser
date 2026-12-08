@@ -35,7 +35,7 @@ const PLANS = [
       'Alertes email',
       'Analyse de stores',
     ],
-    cta: 'Passer au Pro',
+    cta: 'Essayer 15 jours gratuits',
     popular: true,
     color: '#1BA94C',
   },
@@ -53,7 +53,7 @@ const PLANS = [
       'Rapports personnalisés',
       'Onboarding dédié',
     ],
-    cta: 'Passer à Agency',
+    cta: 'Essayer 15 jours gratuits',
     color: '#7c3aed',
   },
 ]
@@ -185,9 +185,18 @@ export default function Pricing() {
         ))}
       </div>
 
-      <p style={{ textAlign: 'center', color: '#9ca3af', fontSize: 13, marginTop: 32 }}>
-        Paiement sécurisé par Stripe · Annulez à tout moment · Aucun engagement
-      </p>
+      <div style={{ textAlign: 'center', marginTop: 32 }}>
+        <div style={{
+          display: 'inline-block', background: '#f0fdf4', border: '1px solid #bbf7d0',
+          borderRadius: 8, padding: '10px 24px', marginBottom: 12,
+          color: '#15803d', fontWeight: 600, fontSize: 14,
+        }}>
+          🎁 15 jours d'essai gratuit — aucune carte requise
+        </div>
+        <p style={{ color: '#9ca3af', fontSize: 13, margin: 0 }}>
+          Paiement sécurisé par Stripe · Annulez à tout moment · Aucun engagement
+        </p>
+      </div>
     </div>
   )
 }

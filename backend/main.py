@@ -627,6 +627,7 @@ async def create_checkout_session(request: Request):
             mode="subscription",
             customer_email=user_email or None,
             line_items=[{"price": price_id, "quantity": 1}],
+            subscription_data={"trial_period_days": 15},
             success_url=success_url + "&session_id={CHECKOUT_SESSION_ID}",
             cancel_url=cancel_url,
             metadata={"plan": plan, "user_email": user_email},
