@@ -3,9 +3,9 @@ import os
 from dotenv import load_dotenv
 load_dotenv()
 
-from fastapi import FastAPI, HTTPException, Query, BackgroundTasks
+from fastapi import FastAPI, HTTPException, Query, BackgroundTasks, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse, FileResponse
+from fastapi.responses import StreamingResponse, FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 import io
 import csv
@@ -13,11 +13,18 @@ import asyncio
 import random
 from typing import Optional, List
 from datetime import datetime
+import stripe
 
 import database as db
 import scraper as sc
 from calculator import enrich_product, get_momentum_label
 from models import SaveProductRequest, DashboardStats
+
+# ─────────────────────────── Stripe setup ─────────────────────────────────────
+stripe.api_key = os.getenv("STRIPE_SECRET_KEY", "")
+STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
+STRIPE_PRO_PRICE_ID = os.getenv("STRIPE_PRO_PRICE_ID", "")
+STRIPE_AGENCY_PRICE_ID = os.getenv("STRIPE_AGENCY_PRICE_ID", "")
 
 # ─────────────────────── Auto-scraping state ──────────────────────────────────
 _auto_scrape_status = {
@@ -595,6 +602,89 @@ async def health():
         "has_neon": bool(os.getenv("DATABASE_URL")),
         "timestamp": datetime.now().isoformat(),
     }
+
+
+# ─────────────────────────────── Stripe ───────────────────────────────────────
+
+@app.post("/api/stripe/create-checkout-session")
+async def create_checkout_session(request: Request):
+    body = await request.json()
+    plan = body.get("plan", "pro")
+    user_email = body.get("email", "")
+    success_url = body.get("success_url", "https://tpt-analyser-production-7fbcc900.up.railway.app/dashboard?payment=success")
+    cancel_url = body.get("cancel_url", "https://tpt-analyser-production-7fbcc900.up.railway.app/pricing?payment=cancelled")
+
+    if not stripe.api_key:
+        raise HTTPException(status_code=500, detail="Stripe not configured")
+
+    price_id = STRIPE_PRO_PRICE_ID if plan == "pro" else STRIPE_AGENCY_PRICE_ID
+    if not price_id:
+        raise HTTPException(status_code=500, detail=f"Price ID for plan '{plan}' not configured")
+
+    try:
+        session = stripe.checkout.Session.create(
+            payment_method_types=["card"],
+            mode="subscription",
+            customer_email=user_email or None,
+            line_items=[{"price": price_id, "quantity": 1}],
+            success_url=success_url + "&session_id={CHECKOUT_SESSION_ID}",
+            cancel_url=cancel_url,
+            metadata={"plan": plan, "user_email": user_email},
+        )
+        return {"url": session.url, "session_id": session.id}
+    except stripe.error.StripeError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/stripe/subscription-status")
+async def subscription_status(email: str = ""):
+    if not stripe.api_key or not email:
+        return {"plan": "free", "status": "inactive"}
+    try:
+        customers = stripe.Customer.list(email=email, limit=1)
+        if not customers.data:
+            return {"plan": "free", "status": "inactive"}
+        customer = customers.data[0]
+        subscriptions = stripe.Subscription.list(customer=customer.id, status="active", limit=1)
+        if not subscriptions.data:
+            return {"plan": "free", "status": "inactive"}
+        sub = subscriptions.data[0]
+        price_id = sub["items"]["data"][0]["price"]["id"]
+        plan = "agency" if price_id == STRIPE_AGENCY_PRICE_ID else "pro"
+        return {
+            "plan": plan,
+            "status": "active",
+            "current_period_end": sub["current_period_end"],
+            "cancel_at_period_end": sub["cancel_at_period_end"],
+        }
+    except Exception as e:
+        print(f"[stripe] subscription_status error: {e}")
+        return {"plan": "free", "status": "error"}
+
+
+@app.post("/api/stripe/webhook")
+async def stripe_webhook(request: Request):
+    payload = await request.body()
+    sig_header = request.headers.get("stripe-signature", "")
+    if not STRIPE_WEBHOOK_SECRET:
+        return {"status": "webhook_secret_not_configured"}
+    try:
+        event = stripe.Webhook.construct_event(payload, sig_header, STRIPE_WEBHOOK_SECRET)
+    except (ValueError, stripe.error.SignatureVerificationError) as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    event_type = event["type"]
+    if event_type in ("customer.subscription.created", "customer.subscription.updated"):
+        sub = event["data"]["object"]
+        print(f"[stripe webhook] subscription {event_type}: {sub['id']} status={sub['status']}")
+    elif event_type == "customer.subscription.deleted":
+        sub = event["data"]["object"]
+        print(f"[stripe webhook] subscription cancelled: {sub['id']}")
+    elif event_type == "checkout.session.completed":
+        session = event["data"]["object"]
+        print(f"[stripe webhook] checkout completed: {session['id']} email={session.get('customer_email')}")
+
+    return {"status": "ok"}
 
 
 # ─────────────────────────────── Serve React SPA ──────────────────────────────

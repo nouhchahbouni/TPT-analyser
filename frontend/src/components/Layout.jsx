@@ -10,6 +10,7 @@ const navItems = [
   { path: '/stores', icon: '🏪', label: 'Stores' },
   { path: '/categories', icon: '📚', label: 'Categories' },
   { path: '/saved', icon: '⭐', label: 'Saved' },
+  { path: '/pricing', icon: '💳', label: 'Plans & Pricing' },
 ]
 
 const styles = {
