@@ -8,6 +8,7 @@ import Stores from './pages/Stores.jsx'
 import Categories from './pages/Categories.jsx'
 import Saved from './pages/Saved.jsx'
 import Login from './pages/Login.jsx'
+import Top50 from './pages/Top50.jsx'
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth()
@@ -30,6 +31,7 @@ export default function App() {
             <Routes>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/top50" element={<Top50 />} />
               <Route path="/search" element={<Search />} />
               <Route path="/stores" element={<Stores />} />
               <Route path="/categories" element={<Categories />} />

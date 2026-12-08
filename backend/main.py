@@ -282,6 +282,27 @@ async def get_categories():
     return cats
 
 
+@app.get("/api/top50")
+async def get_top50(sort_by: str = "monthly_revenue", limit: int = 50):
+    """Top 50 produits triés par critère."""
+    try:
+        products = await db.get_products(limit=500)
+        enriched = [enrich_product(p) for p in products]
+    except Exception as e:
+        print(f"[top50] DB error: {e}")
+        enriched = sc.generate_mock_products("top", count=50)
+
+    # Tri par critère
+    valid_sorts = ["monthly_revenue", "total_revenue", "monthly_sales", "total_sales",
+                   "momentum", "optim_score", "reviews_total", "rating"]
+    if sort_by not in valid_sorts:
+        sort_by = "monthly_revenue"
+
+    enriched = [p for p in enriched if p.get(sort_by, 0) is not None]
+    enriched.sort(key=lambda x: x.get(sort_by, 0) or 0, reverse=True)
+    return enriched[:limit]
+
+
 @app.get("/api/category/{slug}/products")
 async def get_category_products(slug: str, limit: int = 50, offset: int = 0):
     display = slug.replace("-", " ").title()
