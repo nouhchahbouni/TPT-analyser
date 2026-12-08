@@ -9,6 +9,7 @@ import Categories from './pages/Categories.jsx'
 import Saved from './pages/Saved.jsx'
 import Login from './pages/Login.jsx'
 import Top50 from './pages/Top50.jsx'
+import Landing from './pages/Landing.jsx'
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth()
@@ -24,6 +25,7 @@ function ProtectedRoute({ children }) {
 export default function App() {
   return (
     <Routes>
+      <Route path="/" element={<Landing />} />
       <Route path="/login" element={<Login />} />
       <Route path="/*" element={
         <ProtectedRoute>
