@@ -52,8 +52,8 @@ export default function Categories() {
               borderRadius: 12, padding: 20, cursor: 'pointer',
               transition: 'all .2s', textAlign: 'center'
             }}>
-            <p style={{ fontSize: 32, marginBottom: 8 }}>{CATEGORY_ICONS[cat.slug] || '📦'}</p>
-            <p style={{ fontWeight: 700, fontSize: 14, marginBottom: 4, color: '#2D2D2D' }}>{cat.name}</p>
+            <p style={{ fontSize: 32, marginBottom: 8 }}>{cat.icon || CATEGORY_ICONS[cat.slug] || '📦'}</p>
+            <p style={{ fontWeight: 700, fontSize: 14, marginBottom: 4, color: '#2D2D2D' }}>{cat.name || cat.category || cat.slug}</p>
             <p style={{ fontSize: 12, color: '#666', marginBottom: 8 }}>{cat.product_count} products</p>
             <span style={{
               display: 'inline-block', padding: '2px 10px', borderRadius: 12,
