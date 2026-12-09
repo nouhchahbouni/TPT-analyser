@@ -126,14 +126,27 @@ async def _run_auto_scrape():
 
 async def _auto_scrape_loop():
     """Boucle infinie : scrape toutes les 24h."""
-    # Attendre 60s au démarrage pour laisser le serveur s'initialiser
-    await asyncio.sleep(60)
+    # Vérifier si la DB est vide au démarrage
+    await asyncio.sleep(10)
+    try:
+        stats = await db.get_db_stats()
+        total = stats.get("total_products", 0)
+        if total < 50:
+            print(f"[auto-scrape-loop] DB has only {total} products — scraping immediately")
+            await _run_auto_scrape()
+        else:
+            print(f"[auto-scrape-loop] DB has {total} products — waiting 24h for next scrape")
+            await asyncio.sleep(24 * 3600)
+    except Exception as e:
+        print(f"[auto-scrape-loop] Startup check failed: {e}")
+        await asyncio.sleep(30)
+        await _run_auto_scrape()
+
     while True:
         try:
             await _run_auto_scrape()
         except Exception as e:
             print(f"[auto-scrape-loop] Unexpected error: {e}")
-        # Attendre 24h avant le prochain scrape
         next_run = datetime.now().isoformat()
         _auto_scrape_status["next_run"] = next_run
         print("[auto-scrape-loop] Next run in 24h")
@@ -144,16 +157,12 @@ async def _auto_scrape_loop():
 async def startup():
     try:
         await db.init_db()
+        print("[startup] DB initialized")
     except Exception as e:
-        print(f"[startup] DB init failed (will use mock data): {e}")
-    try:
-        await sc.preload_demo_data()
-    except Exception as e:
-        print(f"[startup] preload failed (non-fatal): {e}")
+        print(f"[startup] DB init failed: {e}")
 
-    # Lancer la boucle de scraping automatique en background
     asyncio.create_task(_auto_scrape_loop())
-    print("[startup] Auto-scrape loop started (first run in 60s)")
+    print("[startup] Auto-scrape loop started")
 
 
 # ─────────────────────────────── Products ─────────────────────────────────────
@@ -257,36 +266,44 @@ async def get_stores(name: str = ""):
 
 @app.get("/api/categories")
 async def get_categories():
+    """Return full TPT category tree with real DB product counts."""
     try:
-        cats = await db.get_categories()
-    except Exception as e:
-        print(f"[categories] DB error: {e}")
-        cats = []
+        db_cats = await db.get_categories()
+        # Build a count map from DB: keyword → count
+        count_map = {}
+        for c in db_cats:
+            cat_name = c.get("category", "").lower()
+            count_map[cat_name] = c.get("product_count", 0)
+    except Exception:
+        count_map = {}
 
-    existing_slugs = {c.get("slug", c.get("category", "").lower().replace(" ", "-")) for c in cats}
-
-    for cat_slug in sc.CATEGORIES:
-        display = cat_slug.replace("-", " ").title()
-        if cat_slug not in existing_slugs and display.lower().replace(" ", "-") not in existing_slugs:
-            cats.append({
-                "category": display,
-                "slug": cat_slug,
-                "product_count": sc.CATEGORY_PRODUCT_COUNTS.get(cat_slug, 0),
-                "avg_rating": 4.0,
-                "total_reviews": 0,
-                "avg_momentum": get_momentum_label(sc.CATEGORY_MOMENTUM.get(cat_slug, 5)),
-                "icon": sc.CATEGORY_ICONS.get(cat_slug, "📚"),
+    result = []
+    for cat in sc.CATEGORY_TREE:
+        keyword = cat["keyword"].lower().split()[0]  # first word as key
+        sub_total = 0
+        subs = []
+        for sub in cat.get("subcategories", []):
+            kw = sub["keyword"].lower().split()[0]
+            cnt = count_map.get(kw, count_map.get(sub["slug"], 0))
+            subs.append({
+                "slug": sub["slug"],
+                "label": sub["label"],
+                "icon": sub["icon"],
+                "keyword": sub["keyword"],
+                "product_count": cnt,
+                "is_subcategory": True,
             })
-
-    for c in cats:
-        if "slug" not in c:
-            c["slug"] = c["category"].lower().replace(" ", "-")
-        if "icon" not in c:
-            c["icon"] = sc.CATEGORY_ICONS.get(c["slug"], "📚")
-        if "avg_momentum" not in c or not isinstance(c["avg_momentum"], str):
-            c["avg_momentum"] = get_momentum_label(sc.CATEGORY_MOMENTUM.get(c.get("slug", ""), 5))
-
-    return cats
+            sub_total += cnt
+        cnt_main = count_map.get(keyword, count_map.get(cat["slug"], 0))
+        result.append({
+            "slug": cat["slug"],
+            "label": cat["label"],
+            "icon": cat["icon"],
+            "keyword": cat["keyword"],
+            "product_count": max(cnt_main, sub_total),
+            "subcategories": subs,
+        })
+    return result
 
 
 @app.get("/api/top50")
@@ -311,41 +328,45 @@ async def get_top50(sort_by: str = "final_opportunity_score", limit: int = 300):
 
 
 @app.get("/api/category/{slug}/products")
-async def get_category_products(slug: str, limit: int = 50, offset: int = 0):
-    keyword = slug.replace("-", " ")  # "ela-english-language-arts" → "ela english language arts"
-    short_keyword = slug.split("-")[0]  # first word: "ela", "math", "science"
-    display = keyword.title()
+async def get_category_products(slug: str, limit: int = 100, offset: int = 0):
+    # Find the matching category/subcategory keyword
+    algolia_keyword = sc.CATEGORY_KEYWORDS.get(slug, slug.replace("-", " "))
+    display = sc.CATEGORY_ICONS.get(slug, "") + " " + slug.replace("-", " ").title()
+    short_kw = algolia_keyword.split()[0]  # first word for DB search
     products = []
 
-    # 1. Try DB first (ILIKE on category + keyword_searched)
+    # 1. Try DB first
     try:
-        products = await db.get_products(category=keyword, limit=limit, offset=offset)
-        if not products and short_keyword != keyword:
-            products = await db.get_products(category=short_keyword, limit=limit, offset=offset)
+        products = await db.get_products(category=short_kw, limit=limit, offset=offset)
+        if not products:
+            products = await db.get_products(category=algolia_keyword, limit=limit, offset=offset)
     except Exception as e:
         print(f"[category products] DB error: {e}")
 
-    # 2. If no DB results, scrape Algolia live and save to DB
+    # 2. If DB empty, scrape Algolia live with the proper keyword
     if not products:
         loop = asyncio.get_event_loop()
         try:
-            live = await loop.run_in_executor(None, sc.scrape_keyword_real_only, slug.replace("-", " "), min(limit, 40))
+            live = await loop.run_in_executor(
+                None, sc.scrape_keyword_real_only, algolia_keyword, min(limit, 40)
+            )
             if live:
                 for p in live:
-                    p.setdefault("category", display)
+                    p.setdefault("keyword_searched", algolia_keyword)
+                    p.setdefault("category", slug.replace("-", " ").title())
                     try:
                         await db.upsert_product(p)
                     except Exception:
                         pass
                 products = live
-                print(f"[category] Live scraped {len(live)} products for '{slug}'")
+                print(f"[category] Live scraped {len(live)} for '{slug}' (kw: {algolia_keyword})")
         except Exception as e:
             print(f"[category] Live scrape failed for '{slug}': {e}")
 
+    # 3. Enrich with scoring algorithm and sort by final_opportunity_score
     enriched = enrich_batch(products) if products else []
-    for p in enriched:
-        p["category"] = display
-    return enriched
+    enriched.sort(key=lambda x: x.get("final_opportunity_score", 0) or 0, reverse=True)
+    return enriched[:limit]
 
 
 # ─────────────────────────────── Saved ────────────────────────────────────────

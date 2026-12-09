@@ -23,64 +23,158 @@ ALGOLIA_API_KEY = os.getenv(
 )
 ALGOLIA_INDEX = os.getenv("TPT_ALGOLIA_INDEX", "production_resources")
 
-CATEGORIES = [
-    "math", "reading", "writing", "science", "social-studies",
-    "social-emotional-learning", "back-to-school", "teacher-tools",
-    "classroom-decor", "special-education", "foreign-language",
-    "ela", "phonics", "sight-words", "multiplication", "fractions",
-    "geometry", "algebra", "biology", "history", "geography",
-    "kindergarten", "first-grade", "second-grade", "third-grade",
-    "fourth-grade", "fifth-grade", "middle-school", "high-school",
-    "worksheets", "task-cards", "google-slides", "digital-activities",
+# Full TPT category tree: main categories with subcategories
+# Each entry: { slug, label, icon, keyword (for Algolia), subcategories[] }
+CATEGORY_TREE = [
+    {
+        "slug": "math", "label": "Math", "icon": "📐",
+        "keyword": "math",
+        "subcategories": [
+            {"slug": "basic-operations", "label": "Basic Operations", "icon": "➕", "keyword": "addition subtraction math"},
+            {"slug": "multiplication-division", "label": "Multiplication & Division", "icon": "✖️", "keyword": "multiplication division"},
+            {"slug": "fractions", "label": "Fractions & Decimals", "icon": "½", "keyword": "fractions decimals"},
+            {"slug": "geometry", "label": "Geometry", "icon": "📐", "keyword": "geometry shapes math"},
+            {"slug": "algebra", "label": "Algebra", "icon": "🔢", "keyword": "algebra equations math"},
+            {"slug": "word-problems", "label": "Word Problems", "icon": "💬", "keyword": "word problems math"},
+            {"slug": "number-sense", "label": "Number Sense", "icon": "🔢", "keyword": "number sense place value"},
+        ],
+    },
+    {
+        "slug": "ela", "label": "ELA / Reading", "icon": "📖",
+        "keyword": "reading english language arts",
+        "subcategories": [
+            {"slug": "phonics", "label": "Phonics", "icon": "🔤", "keyword": "phonics"},
+            {"slug": "sight-words", "label": "Sight Words", "icon": "👁️", "keyword": "sight words"},
+            {"slug": "reading-comprehension", "label": "Reading Comprehension", "icon": "📖", "keyword": "reading comprehension"},
+            {"slug": "vocabulary", "label": "Vocabulary", "icon": "📚", "keyword": "vocabulary words"},
+            {"slug": "writing", "label": "Writing", "icon": "✏️", "keyword": "writing skills essays"},
+            {"slug": "grammar", "label": "Grammar", "icon": "✍️", "keyword": "grammar punctuation"},
+            {"slug": "fluency", "label": "Fluency", "icon": "🗣️", "keyword": "reading fluency"},
+        ],
+    },
+    {
+        "slug": "science", "label": "Science", "icon": "🔬",
+        "keyword": "science",
+        "subcategories": [
+            {"slug": "biology", "label": "Biology / Life Science", "icon": "🧬", "keyword": "biology life science"},
+            {"slug": "earth-science", "label": "Earth Science", "icon": "🌍", "keyword": "earth science weather"},
+            {"slug": "physical-science", "label": "Physical Science", "icon": "⚗️", "keyword": "physical science matter energy"},
+            {"slug": "chemistry", "label": "Chemistry", "icon": "🧪", "keyword": "chemistry"},
+            {"slug": "physics", "label": "Physics", "icon": "🔭", "keyword": "physics forces motion"},
+            {"slug": "experiments", "label": "Experiments & Labs", "icon": "🔬", "keyword": "science experiments labs"},
+        ],
+    },
+    {
+        "slug": "social-studies", "label": "Social Studies", "icon": "🌍",
+        "keyword": "social studies",
+        "subcategories": [
+            {"slug": "us-history", "label": "US History", "icon": "🗽", "keyword": "us history american"},
+            {"slug": "world-history", "label": "World History", "icon": "🏛️", "keyword": "world history ancient"},
+            {"slug": "geography", "label": "Geography", "icon": "🗺️", "keyword": "geography maps"},
+            {"slug": "civics", "label": "Civics & Government", "icon": "🏛️", "keyword": "civics government"},
+            {"slug": "economics", "label": "Economics", "icon": "💰", "keyword": "economics"},
+        ],
+    },
+    {
+        "slug": "social-emotional-learning", "label": "Social Emotional Learning", "icon": "💚",
+        "keyword": "social emotional learning SEL",
+        "subcategories": [
+            {"slug": "mindfulness", "label": "Mindfulness", "icon": "🧘", "keyword": "mindfulness kids"},
+            {"slug": "growth-mindset", "label": "Growth Mindset", "icon": "🌱", "keyword": "growth mindset"},
+            {"slug": "character-education", "label": "Character Education", "icon": "⭐", "keyword": "character education"},
+            {"slug": "anti-bullying", "label": "Anti-Bullying", "icon": "🤝", "keyword": "anti bullying kindness"},
+        ],
+    },
+    {
+        "slug": "grade-levels", "label": "Grade Levels", "icon": "🎓",
+        "keyword": "kindergarten elementary",
+        "subcategories": [
+            {"slug": "prek-kindergarten", "label": "PreK - Kindergarten", "icon": "🌟", "keyword": "kindergarten preschool"},
+            {"slug": "first-grade", "label": "1st Grade", "icon": "1️⃣", "keyword": "first grade"},
+            {"slug": "second-grade", "label": "2nd Grade", "icon": "2️⃣", "keyword": "second grade"},
+            {"slug": "third-grade", "label": "3rd Grade", "icon": "3️⃣", "keyword": "third grade"},
+            {"slug": "fourth-grade", "label": "4th Grade", "icon": "4️⃣", "keyword": "fourth grade"},
+            {"slug": "fifth-grade", "label": "5th Grade", "icon": "5️⃣", "keyword": "fifth grade"},
+            {"slug": "middle-school", "label": "Middle School", "icon": "🏫", "keyword": "middle school"},
+            {"slug": "high-school", "label": "High School", "icon": "🎓", "keyword": "high school"},
+        ],
+    },
+    {
+        "slug": "resource-types", "label": "Resource Types", "icon": "📋",
+        "keyword": "worksheets activities",
+        "subcategories": [
+            {"slug": "worksheets", "label": "Worksheets", "icon": "📋", "keyword": "worksheets printable"},
+            {"slug": "task-cards", "label": "Task Cards", "icon": "🃏", "keyword": "task cards"},
+            {"slug": "google-slides", "label": "Google Slides", "icon": "💻", "keyword": "google slides digital"},
+            {"slug": "boom-cards", "label": "Boom Cards", "icon": "💥", "keyword": "boom cards digital"},
+            {"slug": "escape-rooms", "label": "Escape Rooms", "icon": "🔐", "keyword": "escape room classroom"},
+            {"slug": "centers-games", "label": "Centers & Games", "icon": "🎲", "keyword": "learning centers games"},
+            {"slug": "lesson-plans", "label": "Lesson Plans", "icon": "📅", "keyword": "lesson plans unit"},
+            {"slug": "anchor-charts", "label": "Anchor Charts", "icon": "🖼️", "keyword": "anchor charts posters"},
+        ],
+    },
+    {
+        "slug": "special-needs", "label": "Special Education", "icon": "⭐",
+        "keyword": "special education",
+        "subcategories": [
+            {"slug": "autism", "label": "Autism & ABA", "icon": "🧩", "keyword": "autism ABA special education"},
+            {"slug": "speech-therapy", "label": "Speech Therapy", "icon": "🗣️", "keyword": "speech therapy language"},
+            {"slug": "ell-esl", "label": "ELL / ESL", "icon": "🌐", "keyword": "ESL ELL english learners"},
+            {"slug": "gifted", "label": "Gifted & Talented", "icon": "💡", "keyword": "gifted talented advanced"},
+        ],
+    },
+    {
+        "slug": "teacher-tools", "label": "Teacher Tools", "icon": "🛠️",
+        "keyword": "teacher tools classroom management",
+        "subcategories": [
+            {"slug": "back-to-school", "label": "Back to School", "icon": "🎒", "keyword": "back to school"},
+            {"slug": "classroom-decor", "label": "Classroom Decor", "icon": "🎨", "keyword": "classroom decor"},
+            {"slug": "assessment", "label": "Assessment & Testing", "icon": "📊", "keyword": "assessment tests quizzes"},
+            {"slug": "morning-work", "label": "Morning Work", "icon": "☀️", "keyword": "morning work bell ringers"},
+            {"slug": "sub-plans", "label": "Sub Plans", "icon": "📌", "keyword": "substitute plans"},
+        ],
+    },
+    {
+        "slug": "arts-pe", "label": "Arts, Music & PE", "icon": "🎭",
+        "keyword": "arts music drama",
+        "subcategories": [
+            {"slug": "music", "label": "Music", "icon": "🎵", "keyword": "music classroom"},
+            {"slug": "art", "label": "Visual Art", "icon": "🎨", "keyword": "art projects"},
+            {"slug": "physical-education", "label": "Physical Education", "icon": "⚽", "keyword": "physical education PE"},
+            {"slug": "drama", "label": "Drama & Theater", "icon": "🎭", "keyword": "drama theater plays"},
+        ],
+    },
 ]
+
+# Flat list of all slugs (main + sub) used for auto-scrape
+CATEGORIES = [cat["slug"] for cat in CATEGORY_TREE] + [
+    sub["slug"] for cat in CATEGORY_TREE for sub in cat.get("subcategories", [])
+]
+
+# Keyword mapping for each slug (used by scraper)
+CATEGORY_KEYWORDS = {cat["slug"]: cat["keyword"] for cat in CATEGORY_TREE}
+CATEGORY_KEYWORDS.update({
+    sub["slug"]: sub["keyword"]
+    for cat in CATEGORY_TREE
+    for sub in cat.get("subcategories", [])
+})
+
 STORES = [
     "the-moffatt-girls", "deanna-jump", "rachel-lynette",
     "fun-in-fifth-grade", "lucky-little-learners",
     "lindsay-bowden", "appletastic-learning",
     "the-stellar-teacher-company",
 ]
-CATEGORY_ICONS = {
-    "math": "📐", "reading": "📖", "writing": "✏️", "science": "🔬",
-    "social-studies": "🌍", "social-emotional-learning": "💚",
-    "back-to-school": "🎒", "teacher-tools": "🛠️", "classroom-decor": "🎨",
-    "special-education": "⭐", "foreign-language": "🌐", "ela": "📚",
-    "phonics": "🔤", "sight-words": "👁️", "multiplication": "✖️",
-    "fractions": "½", "geometry": "📏", "algebra": "🔢",
-    "biology": "🧬", "history": "🏛️", "geography": "🗺️",
-    "kindergarten": "🌟", "first-grade": "1️⃣", "second-grade": "2️⃣",
-    "third-grade": "3️⃣", "fourth-grade": "4️⃣", "fifth-grade": "5️⃣",
-    "middle-school": "🏫", "high-school": "🎓",
-    "worksheets": "📋", "task-cards": "🃏", "google-slides": "💻",
-    "digital-activities": "📱",
-}
-CATEGORY_PRODUCT_COUNTS = {
-    "math": 847, "reading": 1100, "writing": 650, "science": 621,
-    "social-studies": 589, "social-emotional-learning": 432,
-    "back-to-school": 389, "teacher-tools": 512, "classroom-decor": 774,
-    "special-education": 318, "foreign-language": 245, "ela": 1203,
-    "phonics": 480, "sight-words": 320, "multiplication": 290,
-    "fractions": 410, "geometry": 275, "algebra": 380,
-    "biology": 310, "history": 540, "geography": 220,
-    "kindergarten": 760, "first-grade": 680, "second-grade": 590,
-    "third-grade": 530, "fourth-grade": 490, "fifth-grade": 420,
-    "middle-school": 650, "high-school": 580,
-    "worksheets": 2100, "task-cards": 1800, "google-slides": 950,
-    "digital-activities": 870,
-}
-CATEGORY_MOMENTUM = {
-    "math": 12, "reading": 15, "writing": 8, "science": 5,
-    "social-studies": 4, "social-emotional-learning": 18,
-    "back-to-school": 22, "teacher-tools": 6, "classroom-decor": 5,
-    "special-education": 7, "foreign-language": 4, "ela": 9,
-    "phonics": 11, "sight-words": 9, "multiplication": 7,
-    "fractions": 6, "geometry": 4, "algebra": 5,
-    "biology": 4, "history": 3, "geography": 3,
-    "kindergarten": 14, "first-grade": 12, "second-grade": 10,
-    "third-grade": 9, "fourth-grade": 8, "fifth-grade": 10,
-    "middle-school": 6, "high-school": 5,
-    "worksheets": 20, "task-cards": 17, "google-slides": 13,
-    "digital-activities": 15,
-}
+
+CATEGORY_ICONS = {cat["slug"]: cat["icon"] for cat in CATEGORY_TREE}
+CATEGORY_ICONS.update({
+    sub["slug"]: sub["icon"]
+    for cat in CATEGORY_TREE
+    for sub in cat.get("subcategories", [])
+})
+
+CATEGORY_PRODUCT_COUNTS = {}
+CATEGORY_MOMENTUM = {}
 
 
 # ──────────────────────────────────────────────────────────────────────────────
