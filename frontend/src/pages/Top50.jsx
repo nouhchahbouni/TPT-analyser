@@ -3,11 +3,11 @@ import axios from 'axios'
 import ProductTable from '../components/ProductTable.jsx'
 
 const SORT_OPTIONS = [
-  { value: 'opportunity_score', label: '🚀 Opportunité' },
+  { value: 'final_opportunity_score', label: '🚀 Score final' },
+  { value: 'opportunity_score', label: '💡 Opportunité' },
   { value: 'quality_score', label: '⭐ Qualité' },
   { value: 'monthly_revenue', label: '💰 Rev/mois' },
   { value: 'total_revenue', label: '💵 Rev total' },
-  { value: 'monthly_sales', label: '📦 Ventes/mois' },
   { value: 'momentum', label: '🔥 Momentum' },
   { value: 'market_proof', label: '📊 Preuve marché' },
   { value: 'optim_score', label: '🎯 Optim SEO' },
@@ -16,7 +16,7 @@ const SORT_OPTIONS = [
 export default function Top50() {
   const [products, setProducts] = useState([])
   const [loading, setLoading] = useState(true)
-  const [sortBy, setSortBy] = useState('opportunity_score')
+  const [sortBy, setSortBy] = useState('final_opportunity_score')
 
   const fetchTop50 = async (sort) => {
     setLoading(true)

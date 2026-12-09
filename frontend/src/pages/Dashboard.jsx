@@ -1,176 +1,53 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import StatCard from '../components/StatCard.jsx'
 import ProductTable from '../components/ProductTable.jsx'
-import MomentumBadge from '../components/MomentumBadge.jsx'
 
-const CATEGORY_ICONS = {
-  'math': '📐', 'Math': '📐',
-  'ela': '📖', 'ELA': '📖', 'Ela': '📖',
-  'science': '🔬', 'Science': '🔬',
-  'social studies': '🌍', 'Social Studies': '🌍',
-  'sel': '💚', 'SEL': '💚',
-  'back to school': '🎒', 'Back To School': '🎒',
-  'teacher tools': '🛠️', 'Teacher Tools': '🛠️',
-  'classroom decor': '🎨', 'Classroom Decor': '🎨',
-  'special education': '⭐', 'Special Education': '⭐',
-  'foreign language': '🌐', 'Foreign Language': '🌐',
-}
+const MOMENTUM_OPTIONS = [
+  { value: '', label: 'Tous' },
+  { value: 'exploding', label: '🔥 Explose' },
+  { value: 'growing', label: '📈 Monte' },
+  { value: 'stable', label: '➡️ Stable' },
+  { value: 'declining', label: '📉 Déclin' },
+]
 
-function getCatIcon(cat) {
-  if (!cat) return '📚'
-  const key = Object.keys(CATEGORY_ICONS).find(k => cat.toLowerCase().includes(k.toLowerCase()))
-  return key ? CATEGORY_ICONS[key] : '📚'
-}
-
-const styles = {
-  banner: {
-    background: 'linear-gradient(135deg, #1BA94C 0%, #0D7A35 100%)',
-    borderRadius: 12,
-    padding: '24px 32px',
-    color: '#fff',
-    marginBottom: 24,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  bannerTitle: {
-    fontSize: 22,
-    fontWeight: 700,
-    marginBottom: 4,
-  },
-  bannerSub: {
-    fontSize: 14,
-    opacity: 0.85,
-  },
-  statGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(4, 1fr)',
-    gap: 16,
-    marginBottom: 24,
-  },
-  section: {
-    marginBottom: 24,
-  },
-  sectionHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: 700,
-    color: '#2D2D2D',
-  },
-  viewAll: {
-    fontSize: 13,
-    color: '#1BA94C',
-    fontWeight: 600,
-    cursor: 'pointer',
-    background: 'none',
-    border: 'none',
-  },
-  catGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(5, 1fr)',
-    gap: 12,
-  },
-  catCard: {
-    background: '#FFFFFF',
-    border: '1px solid #E0E0E0',
-    borderRadius: 10,
-    padding: '16px',
-    textAlign: 'center',
-    cursor: 'pointer',
-    transition: 'all 0.2s',
-  },
-  catIcon: {
-    fontSize: 28,
-    marginBottom: 6,
-  },
-  catName: {
-    fontSize: 12,
-    fontWeight: 600,
-    color: '#2D2D2D',
-    marginBottom: 4,
-  },
-  catCount: {
-    fontSize: 11,
-    color: '#888',
-  },
-  twoCol: {
-    display: 'grid',
-    gridTemplateColumns: '1fr 1fr',
-    gap: 16,
-    marginBottom: 24,
-  },
-  oppRow: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 10,
-    padding: '10px 0',
-    borderBottom: '1px solid #F0F0F0',
-  },
-  oppRank: {
-    width: 24,
-    height: 24,
-    borderRadius: '50%',
-    background: '#1BA94C',
-    color: '#fff',
-    fontSize: 11,
-    fontWeight: 700,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  oppTitle: {
-    fontSize: 12,
-    fontWeight: 600,
-    color: '#2D2D2D',
-    flex: 1,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  card: {
-    background: '#FFFFFF',
-    border: '1px solid #E0E0E0',
-    borderRadius: 12,
-    padding: 16,
-  },
-}
+const BADGE_OPTIONS = [
+  { value: '', label: 'Tous' },
+  { value: '👑', label: '👑 Dominant' },
+  { value: '✅', label: '✅ Solide' },
+  { value: '⚠️', label: '⚠️ Moyen' },
+  { value: '🌱', label: '🌱 Débutant' },
+]
 
 export default function Dashboard() {
   const navigate = useNavigate()
   const [stats, setStats] = useState(null)
-  const [trending, setTrending] = useState([])
+  const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
-  const [opportunities, setOpportunities] = useState([])
   const [loading, setLoading] = useState(true)
+
+  // Filters
+  const [filterCat, setFilterCat] = useState('')
+  const [filterGrade, setFilterGrade] = useState('')
+  const [filterMomentum, setFilterMomentum] = useState('')
+  const [filterBadge, setFilterBadge] = useState('')
+  const [filterPriceMin, setFilterPriceMin] = useState(0)
+  const [filterPriceMax, setFilterPriceMax] = useState(50)
+  const [filterOppMin, setFilterOppMin] = useState(0)
 
   useEffect(() => {
     const load = async () => {
       setLoading(true)
       try {
-        const [statsRes, trendRes, catRes, prodRes] = await Promise.all([
+        const [statsRes, prodRes, catRes] = await Promise.all([
           axios.get('/api/stats').catch(() => ({ data: {} })),
-          axios.get('/api/trending?limit=10').catch(() => ({ data: { trending: [] } })),
-          axios.get('/api/categories').catch(() => ({ data: { categories: [] } })),
-          axios.get('/api/products?limit=50').catch(() => ({ data: { products: [] } })),
+          axios.get('/api/top50?sort_by=final_opportunity_score&limit=300').catch(() => ({ data: [] })),
+          axios.get('/api/categories').catch(() => ({ data: [] })),
         ])
         setStats(statsRes.data)
-        setTrending(trendRes.data.trending || [])
-        setCategories((catRes.data.categories || []).slice(0, 10))
-        // Opportunities: high optim score, lower momentum (hidden gems)
-        const prods = prodRes.data.products || []
-        const opps = [...prods]
-          .filter(p => p.optim_score >= 60 && p.momentum < 15)
-          .sort((a, b) => (b.optim_score - a.optim_score))
-          .slice(0, 10)
-        setOpportunities(opps)
+        setProducts(Array.isArray(prodRes.data) ? prodRes.data : [])
+        setCategories(Array.isArray(catRes.data) ? catRes.data : [])
       } finally {
         setLoading(false)
       }
@@ -178,131 +55,161 @@ export default function Dashboard() {
     load()
   }, [])
 
-  const now = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+  const grades = ['K', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']
+  const catNames = useMemo(() => [...new Set(categories.map(c => c.name || c.category || c.slug).filter(Boolean))], [categories])
+
+  const filtered = useMemo(() => {
+    return products.filter(p => {
+      if (filterCat && !(p.category || '').toLowerCase().includes(filterCat.toLowerCase())) return false
+      if (filterGrade && !(p.grade_level || '').includes(filterGrade)) return false
+      if (filterMomentum && p.momentum_status !== filterMomentum) return false
+      if (filterBadge && !(p.store_badge || '').includes(filterBadge)) return false
+      if (p.price < filterPriceMin || p.price > filterPriceMax) return false
+      if ((p.final_opportunity_score || p.opportunity_score || 0) < filterOppMin) return false
+      return true
+    })
+  }, [products, filterCat, filterGrade, filterMomentum, filterBadge, filterPriceMin, filterPriceMax, filterOppMin])
+
+  const now = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
 
   return (
-    <div className="fade-in">
+    <div>
       {/* Banner */}
-      <div style={styles.banner}>
+      <div style={{
+        background: 'linear-gradient(135deg, #1BA94C 0%, #0D7A35 100%)',
+        borderRadius: 12, padding: '20px 28px', color: '#fff',
+        marginBottom: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+      }}>
         <div>
-          <div style={styles.bannerTitle}>TPT Analyzer — What's Hot Right Now 🔥</div>
-          <div style={styles.bannerSub}>Market intelligence updated {now}</div>
+          <div style={{ fontSize: 20, fontWeight: 700 }}>🔥 Top produits TPT — Mis à jour ce matin</div>
+          <div style={{ fontSize: 13, opacity: 0.85, marginTop: 4, textTransform: 'capitalize' }}>{now}</div>
         </div>
         <div style={{ textAlign: 'right' }}>
           <div style={{ fontSize: 32, fontWeight: 700 }}>{stats?.total_products?.toLocaleString() || '—'}</div>
-          <div style={{ fontSize: 12, opacity: 0.8 }}>Products Tracked</div>
+          <div style={{ fontSize: 12, opacity: 0.8 }}>Produits analysés</div>
         </div>
       </div>
 
-      {/* Stat Cards */}
-      <div style={styles.statGrid}>
-        <StatCard
-          label="Products Analyzed"
-          value={loading ? '…' : (stats?.total_products || 0).toLocaleString()}
-          icon="📊"
-          sub="In database"
-          accent="#1BA94C"
-        />
-        <StatCard
-          label="🔥 Trending Today"
-          value={loading ? '…' : (stats?.trending_count || 0)}
-          icon="🔥"
-          sub="Momentum > 15%"
-          accent="#E8463A"
-        />
-        <StatCard
-          label="Top Revenue / Month"
-          value={loading ? '…' : `$${(stats?.top_revenue || 0).toFixed(0)}`}
-          icon="💰"
-          sub="Single product"
-          accent="#FF8F00"
-          change="+12% vs last mo"
-        />
-        <StatCard
-          label="Best Category"
-          value={loading ? '…' : (stats?.best_category || 'Math')}
-          icon="📚"
-          sub={`Avg optim: ${stats?.avg_optim_score || 0}/100`}
-          accent="#0D7A35"
-        />
+      {/* Stats */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
+        <StatCard label="Produits analysés" value={loading ? '…' : (stats?.total_products || 0).toLocaleString()} icon="📊" sub="En base de données" accent="#1BA94C" />
+        <StatCard label="Trending aujourd'hui" value={loading ? '…' : (stats?.trending_count || 0)} icon="🔥" sub="Momentum élevé" accent="#E8463A" />
+        <StatCard label="Top revenue / mois" value={loading ? '…' : `$${(stats?.top_revenue || 0).toFixed(0)}`} icon="💰" sub="Meilleur produit" accent="#FF8F00" />
+        <StatCard label="Meilleure catégorie" value={loading ? '…' : (stats?.best_category || 'Math')} icon="📚" sub={`Score moy: ${stats?.avg_optim_score || 0}/100`} accent="#0D7A35" />
       </div>
 
-      {/* Two column section */}
-      <div style={styles.twoCol}>
-        {/* Trending */}
-        <div style={styles.card}>
-          <div style={styles.sectionHeader}>
-            <span style={styles.sectionTitle}>Exploding Right Now 🔥</span>
-            <button style={styles.viewAll} onClick={() => navigate('/search')}>View all →</button>
+      {/* Filters */}
+      <div style={{
+        background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12,
+        padding: '16px 20px', marginBottom: 20,
+      }}>
+        <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 12, color: '#374151' }}>
+          Filtres
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
+
+          {/* Catégorie */}
+          <div>
+            <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 4 }}>Catégorie</div>
+            <select value={filterCat} onChange={e => setFilterCat(e.target.value)}
+              style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #d1d5db', fontSize: 13 }}>
+              <option value="">Toutes</option>
+              {catNames.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
           </div>
-          {loading ? (
-            <div style={{ textAlign: 'center', padding: 24 }}><span className="spinner"></span></div>
-          ) : trending.length === 0 ? (
-            <div style={{ color: '#888', fontSize: 13, textAlign: 'center', padding: 24 }}>No trending products yet.</div>
-          ) : trending.map((p, i) => (
-            <div key={p.id || i} style={styles.oppRow}>
-              <div style={styles.oppRank}>{i + 1}</div>
-              <div style={styles.oppTitle} title={p.title}>{p.title}</div>
-              <MomentumBadge label={p.momentum_label} momentum={p.momentum} />
-              <span style={{ fontSize: 11, color: '#1BA94C', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                ${(p.monthly_revenue || 0).toFixed(0)}/mo
-              </span>
-            </div>
-          ))}
-        </div>
 
-        {/* Opportunities */}
-        <div style={styles.card}>
-          <div style={styles.sectionHeader}>
-            <span style={styles.sectionTitle}>Top Opportunities 💡</span>
-            <button style={styles.viewAll} onClick={() => navigate('/search')}>View all →</button>
+          {/* Grade */}
+          <div>
+            <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 4 }}>Grade</div>
+            <select value={filterGrade} onChange={e => setFilterGrade(e.target.value)}
+              style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #d1d5db', fontSize: 13 }}>
+              <option value="">Tous</option>
+              {grades.map(g => <option key={g} value={g}>Grade {g}</option>)}
+            </select>
           </div>
-          {loading ? (
-            <div style={{ textAlign: 'center', padding: 24 }}><span className="spinner"></span></div>
-          ) : opportunities.length === 0 ? (
-            <div style={{ color: '#888', fontSize: 13, textAlign: 'center', padding: 24 }}>
-              No opportunities found yet. Try searching for keywords.
+
+          {/* Momentum */}
+          <div>
+            <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 4 }}>Momentum</div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {MOMENTUM_OPTIONS.map(opt => (
+                <button key={opt.value} onClick={() => setFilterMomentum(opt.value)}
+                  style={{
+                    padding: '5px 10px', borderRadius: 20, fontSize: 12, cursor: 'pointer',
+                    border: filterMomentum === opt.value ? '2px solid #1BA94C' : '1px solid #d1d5db',
+                    background: filterMomentum === opt.value ? '#e8f5e9' : '#fff',
+                    color: filterMomentum === opt.value ? '#1BA94C' : '#374151',
+                    fontWeight: filterMomentum === opt.value ? 700 : 400,
+                  }}>
+                  {opt.label}
+                </button>
+              ))}
             </div>
-          ) : opportunities.map((p, i) => (
-            <div key={p.id || i} style={styles.oppRow}>
-              <div style={{ ...styles.oppRank, background: '#FF8F00' }}>{i + 1}</div>
-              <div style={styles.oppTitle} title={p.title}>{p.title}</div>
-              <span style={{ fontSize: 11, background: '#E8F5E9', color: '#0D7A35', padding: '2px 6px', borderRadius: 10, fontWeight: 600 }}>
-                {p.optim_score}/100
-              </span>
-              <span style={{ fontSize: 11, color: '#888' }}>{p.category}</span>
+          </div>
+
+          {/* Store badge */}
+          <div>
+            <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 4 }}>Store</div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {BADGE_OPTIONS.map(opt => (
+                <button key={opt.value} onClick={() => setFilterBadge(opt.value)}
+                  style={{
+                    padding: '5px 10px', borderRadius: 20, fontSize: 12, cursor: 'pointer',
+                    border: filterBadge === opt.value ? '2px solid #1BA94C' : '1px solid #d1d5db',
+                    background: filterBadge === opt.value ? '#e8f5e9' : '#fff',
+                    color: filterBadge === opt.value ? '#1BA94C' : '#374151',
+                    fontWeight: filterBadge === opt.value ? 700 : 400,
+                  }}>
+                  {opt.label}
+                </button>
+              ))}
             </div>
-          ))}
+          </div>
+
+          {/* Prix */}
+          <div>
+            <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 4 }}>
+              Prix : ${filterPriceMin} – ${filterPriceMax}
+            </div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <input type="range" min={0} max={50} value={filterPriceMin}
+                onChange={e => setFilterPriceMin(Number(e.target.value))}
+                style={{ width: 80 }} />
+              <input type="range" min={0} max={50} value={filterPriceMax}
+                onChange={e => setFilterPriceMax(Number(e.target.value))}
+                style={{ width: 80 }} />
+            </div>
+          </div>
+
+          {/* Score opportunité min */}
+          <div>
+            <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 4 }}>
+              Opportunité min : {filterOppMin}
+            </div>
+            <input type="range" min={0} max={100} value={filterOppMin}
+              onChange={e => setFilterOppMin(Number(e.target.value))}
+              style={{ width: 120 }} />
+          </div>
+
+          {/* Reset */}
+          <button onClick={() => { setFilterCat(''); setFilterGrade(''); setFilterMomentum(''); setFilterBadge(''); setFilterPriceMin(0); setFilterPriceMax(50); setFilterOppMin(0) }}
+            style={{ padding: '7px 14px', borderRadius: 6, border: '1px solid #d1d5db', background: '#f9fafb', fontSize: 12, cursor: 'pointer', color: '#6b7280' }}>
+            Réinitialiser
+          </button>
         </div>
       </div>
 
-      {/* Category Grid */}
-      <div style={styles.section}>
-        <div style={styles.sectionHeader}>
-          <span style={styles.sectionTitle}>Categories</span>
-          <button style={styles.viewAll} onClick={() => navigate('/categories')}>View all →</button>
+      {/* Top 300 Table */}
+      <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12, padding: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+          <div style={{ fontWeight: 700, fontSize: 16 }}>
+            🔥 Top produits TPT — triés par Score Opportunité
+          </div>
+          <div style={{ fontSize: 13, color: '#6b7280' }}>
+            {filtered.length} produit{filtered.length > 1 ? 's' : ''}
+          </div>
         </div>
-        <div style={styles.catGrid}>
-          {categories.map((cat, i) => (
-            <div
-              key={cat.category || i}
-              style={styles.catCard}
-              onClick={() => navigate(`/categories`)}
-              onMouseEnter={e => {
-                e.currentTarget.style.borderColor = '#1BA94C'
-                e.currentTarget.style.boxShadow = '0 4px 16px rgba(27,169,76,0.15)'
-              }}
-              onMouseLeave={e => {
-                e.currentTarget.style.borderColor = '#E0E0E0'
-                e.currentTarget.style.boxShadow = 'none'
-              }}
-            >
-              <div style={styles.catIcon}>{getCatIcon(cat.category)}</div>
-              <div style={styles.catName}>{cat.category}</div>
-              <div style={styles.catCount}>{cat.product_count || 0} products</div>
-            </div>
-          ))}
-        </div>
+        <ProductTable products={filtered} loading={loading} />
       </div>
     </div>
   )

@@ -18,6 +18,7 @@ import stripe
 import database as db
 import scraper as sc
 from calculator import enrich_product, enrich_products_batch, get_momentum_label
+from algorithms import enrich_batch
 from models import SaveProductRequest, DashboardStats
 
 # ─────────────────────────── Stripe setup ─────────────────────────────────────
@@ -172,7 +173,7 @@ async def get_products(
     try:
         products = await db.get_products(q=q, limit=limit, offset=offset,
                                          category=category, shop_name=shop_name)
-        enriched = [enrich_product(p, keyword) for p in products]
+        enriched = enrich_batch(products, keyword)
     except Exception as e:
         print(f"[products] DB error: {e}")
         enriched = []
@@ -185,8 +186,7 @@ async def get_products(
                 None, sc.scrape_keyword_sync, keyword, min(limit, 40)
             )
             if live_products:
-                enriched = live_products
-                # Cache in DB in background
+                enriched = enrich_batch(live_products, keyword)
                 async def _store(prods):
                     for p in prods:
                         try:
@@ -199,9 +199,9 @@ async def get_products(
         except Exception as e:
             print(f"[products] Algolia live call failed: {e}")
 
-    # 3. Ultimate fallback: mock data (always shows something)
+    # 3. Ultimate fallback: mock data
     if not enriched:
-        enriched = sc.generate_mock_products(keyword, count=20)
+        enriched = enrich_batch(sc.generate_mock_products(keyword, count=20), keyword)
         for p in enriched:
             p["_source"] = "mock"
 
@@ -290,20 +290,20 @@ async def get_categories():
 
 
 @app.get("/api/top50")
-async def get_top50(sort_by: str = "opportunity_score", limit: int = 50):
-    """Top 50 produits triés par critère."""
+async def get_top50(sort_by: str = "final_opportunity_score", limit: int = 300):
+    """Top produits triés par score opportunité final."""
     try:
-        products = await db.get_products(limit=500)
-        enriched = enrich_products_batch(products)
+        products = await db.get_products(limit=1000)
+        enriched = enrich_batch(products)
     except Exception as e:
         print(f"[top50] DB error: {e}")
-        enriched = enrich_products_batch(sc.generate_mock_products("top", count=50))
+        enriched = enrich_batch(sc.generate_mock_products("top", count=50))
 
-    valid_sorts = ["opportunity_score", "quality_score", "monthly_revenue", "total_revenue",
-                   "monthly_sales", "total_sales", "momentum", "optim_score",
-                   "reviews_total", "rating", "market_proof"]
+    valid_sorts = ["final_opportunity_score", "opportunity_score", "quality_score",
+                   "monthly_revenue", "total_revenue", "monthly_sales", "total_sales",
+                   "momentum", "optim_score", "reviews_total", "rating", "market_proof"]
     if sort_by not in valid_sorts:
-        sort_by = "opportunity_score"
+        sort_by = "final_opportunity_score"
 
     enriched = [p for p in enriched if p.get(sort_by, 0) is not None]
     enriched.sort(key=lambda x: x.get(sort_by, 0) or 0, reverse=True)

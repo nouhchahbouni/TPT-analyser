@@ -1,287 +1,186 @@
 import React, { useState } from 'react'
-import MomentumBadge from './MomentumBadge.jsx'
-import OptimScore from './OptimScore.jsx'
-import axios from 'axios'
 
-const fmt = n => typeof n === 'number' ? n.toLocaleString('en-US', { maximumFractionDigits: 0 }) : '—'
-const fmtRev = n => typeof n === 'number' ? '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'
-const fmtPrice = n => typeof n === 'number' ? '$' + n.toFixed(2) : '—'
-
-const columns = [
-  { key: 'thumbnail', label: '', width: 56, nosort: true },
-  { key: 'title', label: 'Title', width: 220 },
-  { key: 'monthly_sales', label: 'Mo. Sales', width: 90 },
-  { key: 'total_sales', label: 'Total Sales', width: 90 },
-  { key: 'momentum_label', label: 'Trend', width: 80, nosort: true },
-  { key: 'monthly_revenue', label: 'Mo. Revenue', width: 110 },
-  { key: 'total_revenue', label: 'Total Revenue', width: 110 },
-  { key: 'optim_score', label: 'Optim', width: 60 },
-  { key: 'price', label: 'Price', width: 70 },
-  { key: 'category', label: 'Category', width: 100 },
-  { key: 'shop_name', label: 'Shop', width: 130 },
-  { key: 'rating', label: 'Rating', width: 70 },
-  { key: 'save', label: '', width: 70, nosort: true },
-]
-
-const styles = {
-  wrapper: {
-    background: '#FFFFFF',
-    border: '1px solid #E0E0E0',
-    borderRadius: 12,
-    overflow: 'hidden',
-  },
-  tableWrap: {
-    overflowX: 'auto',
-  },
-  table: {
-    width: '100%',
-    borderCollapse: 'collapse',
-    fontSize: 13,
-  },
-  th: {
-    padding: '10px 12px',
-    textAlign: 'left',
-    fontWeight: 600,
-    fontSize: 12,
-    color: '#666',
-    background: '#FAFAFA',
-    borderBottom: '1px solid #E0E0E0',
-    whiteSpace: 'nowrap',
-    cursor: 'pointer',
-    userSelect: 'none',
-  },
-  td: {
-    padding: '10px 12px',
-    borderBottom: '1px solid #F0F0F0',
-    verticalAlign: 'middle',
-  },
-  thumbnail: {
-    width: 44,
-    height: 33,
-    objectFit: 'cover',
-    borderRadius: 4,
-    background: '#E8F5E9',
-  },
-  titleLink: {
-    color: '#2D2D2D',
-    fontWeight: 600,
-    fontSize: 12,
-    display: '-webkit-box',
-    WebkitLineClamp: 2,
-    WebkitBoxOrient: 'vertical',
-    overflow: 'hidden',
-    maxWidth: 200,
-    lineHeight: 1.3,
-  },
-  shopName: {
-    fontSize: 11,
-    color: '#1BA94C',
-    fontWeight: 600,
-  },
-  saveBtn: {
-    background: '#1BA94C',
-    color: '#fff',
-    border: 'none',
-    borderRadius: 6,
-    padding: '5px 10px',
-    fontSize: 11,
-    fontWeight: 600,
-    cursor: 'pointer',
-  },
-  savedBtn: {
-    background: '#E8F5E9',
-    color: '#0D7A35',
-    border: '1px solid #1BA94C',
-    borderRadius: 6,
-    padding: '5px 10px',
-    fontSize: 11,
-    fontWeight: 600,
-    cursor: 'default',
-  },
-  starRating: {
-    color: '#FF8F00',
-    fontSize: 12,
-  },
-  bsBadge: {
-    display: 'inline-block',
-    background: '#FFF8E1',
-    color: '#FF8F00',
-    fontSize: 10,
-    fontWeight: 600,
-    borderRadius: 4,
-    padding: '1px 5px',
-    marginTop: 2,
-  },
-  emptyRow: {
-    textAlign: 'center',
-    padding: '40px 0',
-    color: '#888',
-    fontSize: 14,
-  },
-  sortIcon: {
-    marginLeft: 4,
-    opacity: 0.5,
-  },
+function ScoreCircle({ value, max = 100 }) {
+  const pct = Math.min(value / max, 1)
+  const color = pct >= 0.7 ? '#16a34a' : pct >= 0.4 ? '#ea580c' : '#dc2626'
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+      <div style={{
+        width: 36, height: 36, borderRadius: '50%',
+        border: `3px solid ${color}`, display: 'flex',
+        alignItems: 'center', justifyContent: 'center',
+        fontSize: 11, fontWeight: 700, color,
+      }}>
+        {Math.round(value)}
+      </div>
+    </div>
+  )
 }
 
-export default function ProductTable({ products = [], loading = false, compact = false }) {
-  const [sortKey, setSortKey] = useState('momentum')
-  const [sortDir, setSortDir] = useState('desc')
-  const [saved, setSaved] = useState({})
+function RevBadge({ value }) {
+  const color = value >= 500 ? '#16a34a' : value >= 100 ? '#ea580c' : '#dc2626'
+  return <span style={{ color, fontWeight: 700 }}>${value?.toLocaleString() || 0}</span>
+}
+
+const COLS = [
+  { key: 'thumbnail', label: '', sortable: false, width: 48 },
+  { key: 'title', label: 'Produit', sortable: true, width: 220 },
+  { key: 'store_badge', label: 'Store', sortable: true, width: 140 },
+  { key: 'price', label: 'Prix', sortable: true, width: 60 },
+  { key: 'reviews_total', label: 'Reviews ⭐', sortable: true, width: 90 },
+  { key: 'favoris', label: 'Favoris ❤️', sortable: true, width: 70 },
+  { key: 'monthly_revenue', label: 'Rev/mois', sortable: true, width: 90 },
+  { key: 'momentum', label: 'Momentum', sortable: true, width: 100 },
+  { key: 'quality_score', label: 'Qualité', sortable: true, width: 70 },
+  { key: 'final_opportunity_score', label: 'Opportunité', sortable: true, width: 90 },
+]
+
+export default function ProductTable({ products = [], loading = false }) {
+  const [sortKey, setSortKey] = useState('final_opportunity_score')
+  const [sortDir, setSortDir] = useState(-1)
 
   const handleSort = (key) => {
+    if (!COLS.find(c => c.key === key)?.sortable) return
     if (sortKey === key) {
-      setSortDir(d => d === 'asc' ? 'desc' : 'asc')
+      setSortDir(d => -d)
     } else {
       setSortKey(key)
-      setSortDir('desc')
+      setSortDir(-1)
     }
   }
 
   const sorted = [...products].sort((a, b) => {
-    const av = a[sortKey]
-    const bv = b[sortKey]
-    if (av === undefined || bv === undefined) return 0
-    if (typeof av === 'string') return sortDir === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av)
-    return sortDir === 'asc' ? av - bv : bv - av
+    const av = a[sortKey] ?? 0
+    const bv = b[sortKey] ?? 0
+    if (typeof av === 'string') return sortDir * av.localeCompare(bv)
+    return sortDir * ((bv || 0) - (av || 0))
   })
 
-  const handleSave = async (product) => {
-    if (saved[product.id]) return
-    try {
-      await axios.post('/api/saved', {
-        product_id: product.id || 0,
-        url: product.url || '',
-        title: product.title || '',
-        notes: '',
-      })
-      setSaved(s => ({ ...s, [product.id]: true }))
-    } catch {
-      setSaved(s => ({ ...s, [product.id]: true }))
-    }
-  }
+  if (loading) return (
+    <div style={{ textAlign: 'center', padding: 60, color: '#6b7280' }}>
+      Chargement des données...
+    </div>
+  )
 
-  const visibleCols = compact
-    ? columns.filter(c => ['thumbnail', 'title', 'monthly_revenue', 'momentum_label', 'optim_score', 'save'].includes(c.key))
-    : columns
+  if (!products.length) return (
+    <div style={{ textAlign: 'center', padding: 60, color: '#6b7280' }}>
+      Aucun produit trouvé
+    </div>
+  )
 
   return (
-    <div style={styles.wrapper}>
-      <div style={styles.tableWrap}>
-        <table style={styles.table}>
-          <thead>
-            <tr>
-              {visibleCols.map(col => (
-                <th
-                  key={col.key}
-                  style={{ ...styles.th, width: col.width, minWidth: col.width }}
-                  onClick={() => !col.nosort && handleSort(col.key)}
-                >
-                  {col.label}
-                  {!col.nosort && sortKey === col.key && (
-                    <span style={styles.sortIcon}>{sortDir === 'asc' ? '↑' : '↓'}</span>
-                  )}
-                  {!col.nosort && sortKey !== col.key && <span style={styles.sortIcon}>↕</span>}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {loading && (
-              <tr>
-                <td colSpan={visibleCols.length} style={styles.emptyRow}>
-                  <span className="spinner" style={{ margin: '0 auto', display: 'block' }}></span>
-                  <div style={{ marginTop: 8 }}>Loading products...</div>
-                </td>
-              </tr>
-            )}
-            {!loading && sorted.length === 0 && (
-              <tr>
-                <td colSpan={visibleCols.length} style={styles.emptyRow}>
-                  No products found.
-                </td>
-              </tr>
-            )}
-            {!loading && sorted.map((p, i) => (
-              <tr
-                key={p.id || p.url || i}
-                style={{ background: i % 2 === 0 ? '#FFFFFF' : '#FAFAFA' }}
-                onMouseEnter={e => e.currentTarget.style.background = '#F0FAF3'}
-                onMouseLeave={e => e.currentTarget.style.background = i % 2 === 0 ? '#FFFFFF' : '#FAFAFA'}
+    <div style={{ overflowX: 'auto', borderRadius: 12, border: '1px solid #e5e7eb' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+        <thead>
+          <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
+            {COLS.map(col => (
+              <th
+                key={col.key}
+                onClick={() => handleSort(col.key)}
+                style={{
+                  padding: '10px 12px', textAlign: 'left', fontWeight: 600,
+                  color: '#374151', whiteSpace: 'nowrap', width: col.width,
+                  cursor: col.sortable ? 'pointer' : 'default',
+                  userSelect: 'none',
+                }}
               >
-                {visibleCols.map(col => (
-                  <td key={col.key} style={styles.td}>
-                    {col.key === 'thumbnail' && (
-                      <img
-                        src={p.thumbnail || `https://picsum.photos/seed/${p.id || i}/44/33`}
-                        alt=""
-                        style={styles.thumbnail}
-                        onError={e => { e.target.src = `https://picsum.photos/seed/${i + 100}/44/33` }}
-                      />
-                    )}
-                    {col.key === 'title' && (
-                      <div>
-                        <a
-                          href={p.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          style={styles.titleLink}
-                          title={p.title}
-                        >
-                          {p.title}
-                        </a>
-                        {p.has_bestseller && <div style={styles.bsBadge}>🏆 Best Seller</div>}
-                      </div>
-                    )}
-                    {col.key === 'monthly_sales' && fmt(p.monthly_sales)}
-                    {col.key === 'total_sales' && fmt(p.total_sales)}
-                    {col.key === 'momentum_label' && (
-                      <MomentumBadge label={p.momentum_label} momentum={p.momentum} />
-                    )}
-                    {col.key === 'monthly_revenue' && (
-                      <span style={{ color: '#1BA94C', fontWeight: 600 }}>
-                        {fmtRev(p.monthly_revenue)}
-                      </span>
-                    )}
-                    {col.key === 'total_revenue' && fmtRev(p.total_revenue)}
-                    {col.key === 'optim_score' && <OptimScore score={p.optim_score} />}
-                    {col.key === 'price' && fmtPrice(p.price)}
-                    {col.key === 'category' && (
-                      <span style={{ fontSize: 11, background: '#F5F5F5', padding: '2px 6px', borderRadius: 4 }}>
-                        {p.category}
-                      </span>
-                    )}
-                    {col.key === 'shop_name' && (
-                      <a
-                        href={p.shop_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        style={styles.shopName}
-                      >
-                        {p.shop_name || '—'}
-                      </a>
-                    )}
-                    {col.key === 'rating' && (
-                      <span style={styles.starRating}>
-                        ★ {p.rating ? p.rating.toFixed(1) : '—'}
-                      </span>
-                    )}
-                    {col.key === 'save' && (
-                      <button
-                        style={saved[p.id] ? styles.savedBtn : styles.saveBtn}
-                        onClick={() => handleSave(p)}
-                        disabled={saved[p.id]}
-                      >
-                        {saved[p.id] ? '✓ Saved' : '+ Save'}
-                      </button>
-                    )}
-                  </td>
-                ))}
-              </tr>
+                {col.label}
+                {col.sortable && sortKey === col.key && (
+                  <span style={{ marginLeft: 4 }}>{sortDir === -1 ? '↓' : '↑'}</span>
+                )}
+              </th>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((p, i) => (
+            <tr
+              key={p.id || p.url || i}
+              style={{
+                borderBottom: '1px solid #f3f4f6',
+                background: i % 2 === 0 ? '#fff' : '#fafafa',
+                transition: 'background 0.1s',
+              }}
+              onMouseEnter={e => e.currentTarget.style.background = '#f0fdf4'}
+              onMouseLeave={e => e.currentTarget.style.background = i % 2 === 0 ? '#fff' : '#fafafa'}
+            >
+              {/* Thumbnail */}
+              <td style={{ padding: '8px 12px' }}>
+                {p.thumbnail ? (
+                  <img src={p.thumbnail} alt="" style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 6 }} />
+                ) : (
+                  <div style={{ width: 40, height: 40, background: '#e5e7eb', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>📄</div>
+                )}
+              </td>
+
+              {/* Title */}
+              <td style={{ padding: '8px 12px', maxWidth: 220 }}>
+                <a
+                  href={p.url || p.product_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: '#1d4ed8', fontWeight: 600, textDecoration: 'none', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                  title={p.title}
+                >
+                  {p.title}
+                </a>
+                {p.has_bestseller && (
+                  <span style={{ fontSize: 10, background: '#fef3c7', color: '#92400e', padding: '1px 6px', borderRadius: 10, fontWeight: 700 }}>
+                    BEST SELLER
+                  </span>
+                )}
+              </td>
+
+              {/* Store + badge */}
+              <td style={{ padding: '8px 12px' }}>
+                <div style={{ fontWeight: 500, color: '#374151', fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 130 }}>
+                  {p.shop_name || p.store?.name || '—'}
+                </div>
+                <div style={{ fontSize: 11, marginTop: 2 }}>{p.store_badge || p.store?.badge || ''}</div>
+              </td>
+
+              {/* Prix */}
+              <td style={{ padding: '8px 12px', fontWeight: 600 }}>
+                ${p.price?.toFixed(2) || '0.00'}
+              </td>
+
+              {/* Reviews */}
+              <td style={{ padding: '8px 12px' }}>
+                <div style={{ fontWeight: 600 }}>{p.reviews_total?.toLocaleString() || 0}</div>
+                <div style={{ fontSize: 11, color: '#f59e0b' }}>{'⭐'.repeat(Math.round(p.rating || 0))}</div>
+              </td>
+
+              {/* Favoris */}
+              <td style={{ padding: '8px 12px', color: '#ec4899', fontWeight: 600 }}>
+                ❤️ {p.favoris?.toLocaleString() || 0}
+              </td>
+
+              {/* Revenue mensuel */}
+              <td style={{ padding: '8px 12px' }}>
+                <RevBadge value={p.monthly_revenue} />
+              </td>
+
+              {/* Momentum */}
+              <td style={{ padding: '8px 12px' }}>
+                <span style={{ fontSize: 16 }}>{p.momentum_label || '📉'}</span>
+                <span style={{ fontSize: 11, color: '#6b7280', marginLeft: 4 }}>
+                  {p.momentum ? `${(p.momentum * 100).toFixed(2)}%` : '—'}
+                </span>
+              </td>
+
+              {/* Qualité */}
+              <td style={{ padding: '8px 12px' }}>
+                <ScoreCircle value={p.quality_score || 0} />
+              </td>
+
+              {/* Score opportunité final */}
+              <td style={{ padding: '8px 12px' }}>
+                <ScoreCircle value={p.final_opportunity_score || p.opportunity_score || 0} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }
