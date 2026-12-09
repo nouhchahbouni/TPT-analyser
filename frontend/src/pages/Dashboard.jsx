@@ -1,5 +1,4 @@
 import React, { useEffect, useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import StatCard from '../components/StatCard.jsx'
 import ProductTable from '../components/ProductTable.jsx'
@@ -20,11 +19,84 @@ const BADGE_OPTIONS = [
   { value: '🌱', label: '🌱 Débutant' },
 ]
 
+// Category tree sidebar component
+function CategoryFilter({ tree, selectedCat, onSelect }) {
+  const [expanded, setExpanded] = useState({})
+
+  const toggle = (slug) => setExpanded(prev => ({ ...prev, [slug]: !prev[slug] }))
+
+  return (
+    <div>
+      <div style={{ fontSize: 10, fontWeight: 700, color: '#9CA3AF', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 }}>
+        Catégorie
+      </div>
+      {/* All */}
+      <div
+        onClick={() => onSelect('')}
+        style={{
+          padding: '6px 8px', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: selectedCat === '' ? 700 : 400,
+          color: selectedCat === '' ? '#1BA94C' : '#374151',
+          background: selectedCat === '' ? '#F0FDF4' : 'transparent',
+          marginBottom: 2,
+        }}
+      >
+        Toutes les catégories
+      </div>
+      {tree.map(cat => (
+        <div key={cat.slug}>
+          {/* Main cat */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <div
+              onClick={() => { onSelect(cat.slug); toggle(cat.slug) }}
+              style={{
+                flex: 1, display: 'flex', alignItems: 'center', gap: 6,
+                padding: '6px 8px', borderRadius: 6, cursor: 'pointer', fontSize: 12,
+                fontWeight: selectedCat === cat.slug ? 700 : 500,
+                color: selectedCat === cat.slug ? '#1BA94C' : '#374151',
+                background: selectedCat === cat.slug ? '#F0FDF4' : 'transparent',
+                marginBottom: 2,
+              }}
+            >
+              <span>{cat.icon}</span>
+              <span style={{ flex: 1 }}>{cat.label}</span>
+              {cat.subcategories?.length > 0 && (
+                <span style={{
+                  fontSize: 9, color: '#bbb',
+                  transform: expanded[cat.slug] ? 'rotate(90deg)' : '',
+                  transition: '.15s', display: 'inline-block',
+                }}
+                  onClick={e => { e.stopPropagation(); toggle(cat.slug) }}
+                >▶</span>
+              )}
+            </div>
+          </div>
+          {/* Subcategories */}
+          {expanded[cat.slug] && cat.subcategories?.map(sub => (
+            <div
+              key={sub.slug}
+              onClick={() => onSelect(sub.slug)}
+              style={{
+                padding: '5px 8px 5px 24px', borderRadius: 6, cursor: 'pointer', fontSize: 11,
+                display: 'flex', alignItems: 'center', gap: 5, marginBottom: 1,
+                fontWeight: selectedCat === sub.slug ? 700 : 400,
+                color: selectedCat === sub.slug ? '#1BA94C' : '#6B7280',
+                background: selectedCat === sub.slug ? '#F0FDF4' : 'transparent',
+              }}
+            >
+              <span>{sub.icon}</span>
+              <span>{sub.label}</span>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export default function Dashboard() {
-  const navigate = useNavigate()
   const [stats, setStats] = useState(null)
   const [products, setProducts] = useState([])
-  const [categories, setCategories] = useState([])
+  const [tree, setTree] = useState([])
   const [loading, setLoading] = useState(true)
 
   // Filters
@@ -47,7 +119,7 @@ export default function Dashboard() {
         ])
         setStats(statsRes.data)
         setProducts(Array.isArray(prodRes.data) ? prodRes.data : [])
-        setCategories(Array.isArray(catRes.data) ? catRes.data : [])
+        setTree(Array.isArray(catRes.data) ? catRes.data : [])
       } finally {
         setLoading(false)
       }
@@ -55,12 +127,28 @@ export default function Dashboard() {
     load()
   }, [])
 
+  // Build a flat slug→keyword map for filtering
+  const slugKeywords = useMemo(() => {
+    const map = {}
+    tree.forEach(cat => {
+      map[cat.slug] = cat.keyword || cat.label
+      ;(cat.subcategories || []).forEach(sub => {
+        map[sub.slug] = sub.keyword || sub.label
+      })
+    })
+    return map
+  }, [tree])
+
   const grades = ['K', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']
-  const catNames = useMemo(() => [...new Set(categories.map(c => c.name || c.category || c.slug).filter(Boolean))], [categories])
 
   const filtered = useMemo(() => {
     return products.filter(p => {
-      if (filterCat && !(p.category || '').toLowerCase().includes(filterCat.toLowerCase())) return false
+      if (filterCat) {
+        const kw = (slugKeywords[filterCat] || filterCat).split(' ')[0].toLowerCase()
+        const pcat = (p.category || '').toLowerCase()
+        const pkw = (p.keyword_searched || '').toLowerCase()
+        if (!pcat.includes(kw) && !pkw.includes(kw)) return false
+      }
       if (filterGrade && !(p.grade_level || '').includes(filterGrade)) return false
       if (filterMomentum && p.momentum_status !== filterMomentum) return false
       if (filterBadge && !(p.store_badge || '').includes(filterBadge)) return false
@@ -68,9 +156,14 @@ export default function Dashboard() {
       if ((p.final_opportunity_score || p.opportunity_score || 0) < filterOppMin) return false
       return true
     })
-  }, [products, filterCat, filterGrade, filterMomentum, filterBadge, filterPriceMin, filterPriceMax, filterOppMin])
+  }, [products, filterCat, filterGrade, filterMomentum, filterBadge, filterPriceMin, filterPriceMax, filterOppMin, slugKeywords])
 
   const now = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+
+  const resetFilters = () => {
+    setFilterCat(''); setFilterGrade(''); setFilterMomentum('')
+    setFilterBadge(''); setFilterPriceMin(0); setFilterPriceMax(50); setFilterOppMin(0)
+  }
 
   return (
     <div>
@@ -98,118 +191,112 @@ export default function Dashboard() {
         <StatCard label="Meilleure catégorie" value={loading ? '…' : (stats?.best_category || 'Math')} icon="📚" sub={`Score moy: ${stats?.avg_optim_score || 0}/100`} accent="#0D7A35" />
       </div>
 
-      {/* Filters */}
-      <div style={{
-        background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12,
-        padding: '16px 20px', marginBottom: 20,
-      }}>
-        <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 12, color: '#374151' }}>
-          Filtres
-        </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
+      {/* Main layout: left filters + right table */}
+      <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start' }}>
 
-          {/* Catégorie */}
-          <div>
-            <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 4 }}>Catégorie</div>
-            <select value={filterCat} onChange={e => setFilterCat(e.target.value)}
-              style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #d1d5db', fontSize: 13 }}>
-              <option value="">Toutes</option>
-              {catNames.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
+        {/* ── LEFT FILTER PANEL ── */}
+        <div style={{
+          width: 220, flexShrink: 0,
+          background: '#fff', border: '1px solid #E5E7EB', borderRadius: 12,
+          padding: '16px 14px',
+          position: 'sticky', top: 20,
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <div style={{ fontWeight: 700, fontSize: 14, color: '#374151' }}>🔧 Filtres</div>
+            <button onClick={resetFilters} style={{
+              fontSize: 11, color: '#9CA3AF', background: 'none', border: 'none',
+              cursor: 'pointer', textDecoration: 'underline',
+            }}>Réinitialiser</button>
+          </div>
+
+          {/* Category tree */}
+          <div style={{ marginBottom: 20, borderBottom: '1px solid #F3F4F6', paddingBottom: 16 }}>
+            <CategoryFilter tree={tree} selectedCat={filterCat} onSelect={setFilterCat} />
           </div>
 
           {/* Grade */}
-          <div>
-            <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 4 }}>Grade</div>
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ fontSize: 10, fontWeight: 700, color: '#9CA3AF', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 }}>
+              Grade Level
+            </div>
             <select value={filterGrade} onChange={e => setFilterGrade(e.target.value)}
-              style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #d1d5db', fontSize: 13 }}>
+              style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid #E5E7EB', fontSize: 12 }}>
               <option value="">Tous</option>
               {grades.map(g => <option key={g} value={g}>Grade {g}</option>)}
             </select>
           </div>
 
           {/* Momentum */}
-          <div>
-            <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 4 }}>Momentum</div>
-            <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ fontSize: 10, fontWeight: 700, color: '#9CA3AF', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 }}>
+              Momentum
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {MOMENTUM_OPTIONS.map(opt => (
-                <button key={opt.value} onClick={() => setFilterMomentum(opt.value)}
-                  style={{
-                    padding: '5px 10px', borderRadius: 20, fontSize: 12, cursor: 'pointer',
-                    border: filterMomentum === opt.value ? '2px solid #1BA94C' : '1px solid #d1d5db',
-                    background: filterMomentum === opt.value ? '#e8f5e9' : '#fff',
-                    color: filterMomentum === opt.value ? '#1BA94C' : '#374151',
-                    fontWeight: filterMomentum === opt.value ? 700 : 400,
-                  }}>
+                <label key={opt.value} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 12 }}>
+                  <input type="radio" name="momentum" checked={filterMomentum === opt.value}
+                    onChange={() => setFilterMomentum(opt.value)} />
                   {opt.label}
-                </button>
+                </label>
               ))}
             </div>
           </div>
 
           {/* Store badge */}
-          <div>
-            <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 4 }}>Store</div>
-            <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ fontSize: 10, fontWeight: 700, color: '#9CA3AF', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 }}>
+              Store
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {BADGE_OPTIONS.map(opt => (
-                <button key={opt.value} onClick={() => setFilterBadge(opt.value)}
-                  style={{
-                    padding: '5px 10px', borderRadius: 20, fontSize: 12, cursor: 'pointer',
-                    border: filterBadge === opt.value ? '2px solid #1BA94C' : '1px solid #d1d5db',
-                    background: filterBadge === opt.value ? '#e8f5e9' : '#fff',
-                    color: filterBadge === opt.value ? '#1BA94C' : '#374151',
-                    fontWeight: filterBadge === opt.value ? 700 : 400,
-                  }}>
+                <label key={opt.value} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 12 }}>
+                  <input type="radio" name="badge" checked={filterBadge === opt.value}
+                    onChange={() => setFilterBadge(opt.value)} />
                   {opt.label}
-                </button>
+                </label>
               ))}
             </div>
           </div>
 
           {/* Prix */}
-          <div>
-            <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 4 }}>
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ fontSize: 10, fontWeight: 700, color: '#9CA3AF', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 }}>
               Prix : ${filterPriceMin} – ${filterPriceMax}
             </div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <input type="range" min={0} max={50} value={filterPriceMin}
-                onChange={e => setFilterPriceMin(Number(e.target.value))}
-                style={{ width: 80 }} />
-              <input type="range" min={0} max={50} value={filterPriceMax}
-                onChange={e => setFilterPriceMax(Number(e.target.value))}
-                style={{ width: 80 }} />
-            </div>
+            <input type="range" min={0} max={50} value={filterPriceMin}
+              onChange={e => setFilterPriceMin(Number(e.target.value))}
+              style={{ width: '100%', marginBottom: 4 }} />
+            <input type="range" min={0} max={50} value={filterPriceMax}
+              onChange={e => setFilterPriceMax(Number(e.target.value))}
+              style={{ width: '100%' }} />
           </div>
 
-          {/* Score opportunité min */}
+          {/* Score opportunité */}
           <div>
-            <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 4 }}>
+            <div style={{ fontSize: 10, fontWeight: 700, color: '#9CA3AF', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 }}>
               Opportunité min : {filterOppMin}
             </div>
             <input type="range" min={0} max={100} value={filterOppMin}
               onChange={e => setFilterOppMin(Number(e.target.value))}
-              style={{ width: 120 }} />
-          </div>
-
-          {/* Reset */}
-          <button onClick={() => { setFilterCat(''); setFilterGrade(''); setFilterMomentum(''); setFilterBadge(''); setFilterPriceMin(0); setFilterPriceMax(50); setFilterOppMin(0) }}
-            style={{ padding: '7px 14px', borderRadius: 6, border: '1px solid #d1d5db', background: '#f9fafb', fontSize: 12, cursor: 'pointer', color: '#6b7280' }}>
-            Réinitialiser
-          </button>
-        </div>
-      </div>
-
-      {/* Top 300 Table */}
-      <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12, padding: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-          <div style={{ fontWeight: 700, fontSize: 16 }}>
-            🔥 Top produits TPT — triés par Score Opportunité
-          </div>
-          <div style={{ fontSize: 13, color: '#6b7280' }}>
-            {filtered.length} produit{filtered.length > 1 ? 's' : ''}
+              style={{ width: '100%' }} />
           </div>
         </div>
-        <ProductTable products={filtered} loading={loading} />
+
+        {/* ── RIGHT TABLE ── */}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: 12, padding: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+              <div style={{ fontWeight: 700, fontSize: 16 }}>
+                🔥 Top produits TPT — triés par Score Opportunité
+              </div>
+              <div style={{ fontSize: 13, color: '#6B7280' }}>
+                {filtered.length} produit{filtered.length !== 1 ? 's' : ''}
+                {filterCat && <span style={{ color: '#1BA94C', marginLeft: 8 }}>· {filterCat.replace(/-/g, ' ')}</span>}
+              </div>
+            </div>
+            <ProductTable products={filtered} loading={loading} />
+          </div>
+        </div>
       </div>
     </div>
   )
