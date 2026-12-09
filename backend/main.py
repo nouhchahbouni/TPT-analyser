@@ -312,22 +312,39 @@ async def get_top50(sort_by: str = "final_opportunity_score", limit: int = 300):
 
 @app.get("/api/category/{slug}/products")
 async def get_category_products(slug: str, limit: int = 50, offset: int = 0):
-    # Try multiple keyword forms to find matching products
     keyword = slug.replace("-", " ")  # "ela-english-language-arts" → "ela english language arts"
-    short_keyword = slug.split("-")[0]  # first word as fallback: "ela", "math", "science"
+    short_keyword = slug.split("-")[0]  # first word: "ela", "math", "science"
     display = keyword.title()
+    products = []
+
+    # 1. Try DB first (ILIKE on category + keyword_searched)
     try:
         products = await db.get_products(category=keyword, limit=limit, offset=offset)
         if not products and short_keyword != keyword:
             products = await db.get_products(category=short_keyword, limit=limit, offset=offset)
-        enriched = enrich_batch(products) if products else []
     except Exception as e:
         print(f"[category products] DB error: {e}")
-        enriched = []
 
+    # 2. If no DB results, scrape Algolia live and save to DB
+    if not products:
+        loop = asyncio.get_event_loop()
+        try:
+            live = await loop.run_in_executor(None, sc.scrape_keyword_sync, slug.replace("-", " "), min(limit, 40))
+            if live:
+                for p in live:
+                    p.setdefault("category", display)
+                    try:
+                        await db.upsert_product(p)
+                    except Exception:
+                        pass
+                products = live
+                print(f"[category] Live scraped {len(live)} products for '{slug}'")
+        except Exception as e:
+            print(f"[category] Live scrape failed for '{slug}': {e}")
+
+    enriched = enrich_batch(products) if products else []
     for p in enriched:
         p["category"] = display
-
     return enriched
 
 
