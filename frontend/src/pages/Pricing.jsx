@@ -3,7 +3,7 @@ import { useAuth } from '../AuthContext'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
 const API = import.meta.env.VITE_API_URL || ''
-const STRIPE_PUBLIC_KEY = 'pk_live_51UkXGSPO1ccyvfXrQAtiqmRPbTnFdDrcnXT5mT8R7YusFUvYKnkUS64UWlwEihVXKCn4F70uP9sPhxtSbuC01fSp00tUj0XMss'
+const STRIPE_PUBLIC_KEY = 'pk_live_51UkXGSPO1ccyvfXrQAtiqmRPbTnFdDrcnXT5mT8R7YusFUvYKnkUS64UWlwEihVXKCn4F70uP9sPhxtSbuC01fSp00tUj0XMss' // live key
 
 const PLANS = [
   {
