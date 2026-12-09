@@ -24,10 +24,14 @@ ALGOLIA_API_KEY = os.getenv(
 ALGOLIA_INDEX = os.getenv("TPT_ALGOLIA_INDEX", "production_resources")
 
 CATEGORIES = [
-    "math", "ela-english-language-arts", "science",
-    "social-studies-history", "social-emotional-learning",
-    "back-to-school", "teacher-tools", "classroom-decor",
-    "special-education", "foreign-language",
+    "math", "reading", "writing", "science", "social-studies",
+    "social-emotional-learning", "back-to-school", "teacher-tools",
+    "classroom-decor", "special-education", "foreign-language",
+    "ela", "phonics", "sight-words", "multiplication", "fractions",
+    "geometry", "algebra", "biology", "history", "geography",
+    "kindergarten", "first-grade", "second-grade", "third-grade",
+    "fourth-grade", "fifth-grade", "middle-school", "high-school",
+    "worksheets", "task-cards", "google-slides", "digital-activities",
 ]
 STORES = [
     "the-moffatt-girls", "deanna-jump", "rachel-lynette",
@@ -36,22 +40,46 @@ STORES = [
     "the-stellar-teacher-company",
 ]
 CATEGORY_ICONS = {
-    "math": "📐", "ela-english-language-arts": "📖", "science": "🔬",
-    "social-studies-history": "🌍", "social-emotional-learning": "💚",
+    "math": "📐", "reading": "📖", "writing": "✏️", "science": "🔬",
+    "social-studies": "🌍", "social-emotional-learning": "💚",
     "back-to-school": "🎒", "teacher-tools": "🛠️", "classroom-decor": "🎨",
-    "special-education": "⭐", "foreign-language": "🌐",
+    "special-education": "⭐", "foreign-language": "🌐", "ela": "📚",
+    "phonics": "🔤", "sight-words": "👁️", "multiplication": "✖️",
+    "fractions": "½", "geometry": "📏", "algebra": "🔢",
+    "biology": "🧬", "history": "🏛️", "geography": "🗺️",
+    "kindergarten": "🌟", "first-grade": "1️⃣", "second-grade": "2️⃣",
+    "third-grade": "3️⃣", "fourth-grade": "4️⃣", "fifth-grade": "5️⃣",
+    "middle-school": "🏫", "high-school": "🎓",
+    "worksheets": "📋", "task-cards": "🃏", "google-slides": "💻",
+    "digital-activities": "📱",
 }
 CATEGORY_PRODUCT_COUNTS = {
-    "math": 847, "ela-english-language-arts": 1203, "science": 621,
-    "social-studies-history": 589, "social-emotional-learning": 432,
+    "math": 847, "reading": 1100, "writing": 650, "science": 621,
+    "social-studies": 589, "social-emotional-learning": 432,
     "back-to-school": 389, "teacher-tools": 512, "classroom-decor": 774,
-    "special-education": 318, "foreign-language": 245,
+    "special-education": 318, "foreign-language": 245, "ela": 1203,
+    "phonics": 480, "sight-words": 320, "multiplication": 290,
+    "fractions": 410, "geometry": 275, "algebra": 380,
+    "biology": 310, "history": 540, "geography": 220,
+    "kindergarten": 760, "first-grade": 680, "second-grade": 590,
+    "third-grade": 530, "fourth-grade": 490, "fifth-grade": 420,
+    "middle-school": 650, "high-school": 580,
+    "worksheets": 2100, "task-cards": 1800, "google-slides": 950,
+    "digital-activities": 870,
 }
 CATEGORY_MOMENTUM = {
-    "math": 12, "ela-english-language-arts": 9, "science": 5,
-    "social-studies-history": 4, "social-emotional-learning": 18,
+    "math": 12, "reading": 15, "writing": 8, "science": 5,
+    "social-studies": 4, "social-emotional-learning": 18,
     "back-to-school": 22, "teacher-tools": 6, "classroom-decor": 5,
-    "special-education": 7, "foreign-language": 4,
+    "special-education": 7, "foreign-language": 4, "ela": 9,
+    "phonics": 11, "sight-words": 9, "multiplication": 7,
+    "fractions": 6, "geometry": 4, "algebra": 5,
+    "biology": 4, "history": 3, "geography": 3,
+    "kindergarten": 14, "first-grade": 12, "second-grade": 10,
+    "third-grade": 9, "fourth-grade": 8, "fifth-grade": 10,
+    "middle-school": 6, "high-school": 5,
+    "worksheets": 20, "task-cards": 17, "google-slides": 13,
+    "digital-activities": 15,
 }
 
 

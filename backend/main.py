@@ -312,20 +312,21 @@ async def get_top50(sort_by: str = "final_opportunity_score", limit: int = 300):
 
 @app.get("/api/category/{slug}/products")
 async def get_category_products(slug: str, limit: int = 50, offset: int = 0):
-    display = slug.replace("-", " ").title()
+    # Try multiple keyword forms to find matching products
+    keyword = slug.replace("-", " ")  # "ela-english-language-arts" → "ela english language arts"
+    short_keyword = slug.split("-")[0]  # first word as fallback: "ela", "math", "science"
+    display = keyword.title()
     try:
-        products = await db.get_products(category=display, limit=limit, offset=offset)
-        if not products:
-            products = await db.get_products(category=slug, limit=limit, offset=offset)
-        enriched = [enrich_product(p, slug) for p in products]
+        products = await db.get_products(category=keyword, limit=limit, offset=offset)
+        if not products and short_keyword != keyword:
+            products = await db.get_products(category=short_keyword, limit=limit, offset=offset)
+        enriched = enrich_batch(products) if products else []
     except Exception as e:
         print(f"[category products] DB error: {e}")
         enriched = []
 
-    if not enriched:
-        enriched = sc.generate_mock_products(slug, count=20)
-        for p in enriched:
-            p["category"] = display
+    for p in enriched:
+        p["category"] = display
 
     return enriched
 

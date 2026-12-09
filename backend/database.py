@@ -187,9 +187,11 @@ async def get_products(q: str = "", limit: int = 50, offset: int = 0,
                 params.extend([f"%{q}%", f"%{q}%", f"%{q}%"])
                 idx += 3
             if category:
-                conditions.append(f"category = ${idx}")
-                params.append(category)
-                idx += 1
+                conditions.append(
+                    f"(category ILIKE ${idx} OR keyword_searched ILIKE ${idx+1})"
+                )
+                params.extend([f"%{category}%", f"%{category}%"])
+                idx += 2
             if shop_name:
                 conditions.append(f"shop_name ILIKE ${idx}")
                 params.append(f"%{shop_name}%")
@@ -216,8 +218,8 @@ async def get_products(q: str = "", limit: int = 50, offset: int = 0,
                 conditions.append("(title LIKE ? OR keyword_searched LIKE ? OR shop_name LIKE ?)")
                 params.extend([f"%{q}%", f"%{q}%", f"%{q}%"])
             if category:
-                conditions.append("category = ?")
-                params.append(category)
+                conditions.append("(category LIKE ? OR keyword_searched LIKE ?)")
+                params.extend([f"%{category}%", f"%{category}%"])
             if shop_name:
                 conditions.append("shop_name LIKE ?")
                 params.append(f"%{shop_name}%")
