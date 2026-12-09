@@ -329,7 +329,7 @@ async def get_category_products(slug: str, limit: int = 50, offset: int = 0):
     if not products:
         loop = asyncio.get_event_loop()
         try:
-            live = await loop.run_in_executor(None, sc.scrape_keyword_sync, slug.replace("-", " "), min(limit, 40))
+            live = await loop.run_in_executor(None, sc.scrape_keyword_real_only, slug.replace("-", " "), min(limit, 40))
             if live:
                 for p in live:
                     p.setdefault("category", display)
@@ -620,6 +620,18 @@ async def health():
         "has_neon": bool(os.getenv("DATABASE_URL")),
         "timestamp": datetime.now().isoformat(),
     }
+
+
+# ─────────────────────────────── Admin ───────────────────────────────────────
+
+@app.post("/api/admin/clean-mocks")
+async def clean_mock_products():
+    """Remove fake/mock products from the database (identified by picsum.photos thumbnails)."""
+    try:
+        deleted = await db.delete_mock_products()
+        return {"deleted": deleted, "message": f"Supprimé {deleted} produits fictifs de la DB"}
+    except Exception as e:
+        return {"deleted": 0, "error": str(e)}
 
 
 # ─────────────────────────────── Stripe ───────────────────────────────────────

@@ -439,6 +439,27 @@ async def is_cache_valid(keyword: str) -> bool:
                 return datetime.now() < expires_at
 
 
+async def delete_mock_products() -> int:
+    """Delete fake/mock products identified by picsum.photos thumbnails."""
+    if DATABASE_URL:
+        conn = await _pg_conn()
+        try:
+            result = await conn.execute(
+                "DELETE FROM products WHERE thumbnail ILIKE '%picsum.photos%'"
+            )
+            return int(result.split()[-1]) if result else 0
+        finally:
+            await conn.close()
+    else:
+        import aiosqlite
+        async with aiosqlite.connect(DB_PATH) as db:
+            cursor = await db.execute(
+                "DELETE FROM products WHERE thumbnail LIKE '%picsum.photos%'"
+            )
+            await db.commit()
+            return cursor.rowcount
+
+
 async def set_cache(keyword: str):
     """Set scrape cache entry with 24h expiry."""
     now = datetime.now()

@@ -636,6 +636,19 @@ def scrape_keyword_sync(keyword: str, count: int = 30) -> List[Dict]:
     print(f"[scraper] ⚠️ Using mock data for '{keyword}'")
     return generate_mock_products(keyword, count)
 
+
+def scrape_keyword_real_only(keyword: str, count: int = 40) -> List[Dict]:
+    """Scrape Algolia only — returns empty list instead of mock data on failure."""
+    try:
+        products = _fetch_algolia(keyword, count)
+        if products:
+            print(f"[scraper] ✅ {len(products)} real products via Algolia for '{keyword}'")
+            return _finalize(products, keyword)
+        print(f"[scraper] ⚠️ Algolia returned 0 results for '{keyword}'")
+    except Exception as e:
+        print(f"[scraper] ⚠️ Algolia failed for '{keyword}': {e}")
+    return []
+
 def scrape_store_sync(store_name: str, count: int = 20) -> List[Dict]:
     """Scrape TPT store page."""
     url = f"https://www.teacherspayteachers.com/Store/{store_name}?order=Most+Reviewed"
