@@ -17,7 +17,7 @@ import stripe
 
 import database as db
 import scraper as sc
-from calculator import enrich_product, get_momentum_label
+from calculator import enrich_product, enrich_products_batch, get_momentum_label
 from models import SaveProductRequest, DashboardStats
 
 # ─────────────────────────── Stripe setup ─────────────────────────────────────
@@ -290,20 +290,20 @@ async def get_categories():
 
 
 @app.get("/api/top50")
-async def get_top50(sort_by: str = "monthly_revenue", limit: int = 50):
+async def get_top50(sort_by: str = "opportunity_score", limit: int = 50):
     """Top 50 produits triés par critère."""
     try:
         products = await db.get_products(limit=500)
-        enriched = [enrich_product(p) for p in products]
+        enriched = enrich_products_batch(products)
     except Exception as e:
         print(f"[top50] DB error: {e}")
-        enriched = sc.generate_mock_products("top", count=50)
+        enriched = enrich_products_batch(sc.generate_mock_products("top", count=50))
 
-    # Tri par critère
-    valid_sorts = ["monthly_revenue", "total_revenue", "monthly_sales", "total_sales",
-                   "momentum", "optim_score", "reviews_total", "rating"]
+    valid_sorts = ["opportunity_score", "quality_score", "monthly_revenue", "total_revenue",
+                   "monthly_sales", "total_sales", "momentum", "optim_score",
+                   "reviews_total", "rating", "market_proof"]
     if sort_by not in valid_sorts:
-        sort_by = "monthly_revenue"
+        sort_by = "opportunity_score"
 
     enriched = [p for p in enriched if p.get(sort_by, 0) is not None]
     enriched.sort(key=lambda x: x.get(sort_by, 0) or 0, reverse=True)
