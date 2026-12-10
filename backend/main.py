@@ -173,6 +173,39 @@ async def startup():
     print("[startup] Auto-scrape loop started")
 
 
+# ─────────────────────────── Debug: raw Algolia fields ───────────────────────
+
+@app.get("/api/debug/algolia")
+async def debug_algolia(keyword: str = "christmas stem", count: int = 3):
+    """Return raw Algolia hits for a keyword — for price field inspection."""
+    import requests as req
+    ALGOLIA_APP_ID = os.getenv("ALGOLIA_APP_ID", "FNSE9IYL6S")
+    ALGOLIA_API_KEY = os.getenv("ALGOLIA_API_KEY", "")
+    endpoint = f"https://{ALGOLIA_APP_ID.lower()}-dsn.algolia.net/1/indexes/production_resources/query"
+    resp = req.post(
+        endpoint,
+        headers={"x-algolia-application-id": ALGOLIA_APP_ID,
+                 "x-algolia-api-key": ALGOLIA_API_KEY,
+                 "Content-Type": "application/json"},
+        json={"query": keyword, "hitsPerPage": count},
+        timeout=15,
+    )
+    hits = resp.json().get("hits", [])
+    # Return only price-related + name fields
+    price_fields = ["price", "salePrice", "originalPrice", "compareAtPrice",
+                    "priceInCents", "listPrice", "discountedPrice", "msrp",
+                    "currentPrice", "basePrice", "priceAfterDiscount"]
+    result = []
+    for h in hits:
+        entry = {"name": h.get("name", ""), "id": h.get("id", "")}
+        for f in price_fields:
+            if f in h:
+                entry[f] = h[f]
+        entry["_all_keys"] = list(h.keys())
+        result.append(entry)
+    return result
+
+
 # ─────────────────────────────── Products ─────────────────────────────────────
 
 @app.get("/api/products")
