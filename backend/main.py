@@ -208,12 +208,6 @@ async def get_products(
         except Exception as e:
             print(f"[products] Algolia live call failed: {e}")
 
-    # 3. Ultimate fallback: mock data
-    if not enriched:
-        enriched = enrich_batch(sc.generate_mock_products(keyword, count=20), keyword)
-        for p in enriched:
-            p["_source"] = "mock"
-
     return enriched
 
 
@@ -238,12 +232,6 @@ async def get_stores(name: str = ""):
     except Exception as e:
         print(f"[stores] DB error: {e}")
         enriched = []
-
-    if not enriched and name:
-        enriched = sc.generate_mock_products(name, count=15)
-        for p in enriched:
-            p["shop_name"] = name.replace("-", " ").title()
-            p["shop_url"] = f"https://www.teacherspayteachers.com/Store/{name}"
 
     store_name_display = name.replace("-", " ").title() if name else "Store"
     total_rev = sum(p.get("total_revenue", 0) for p in enriched)
@@ -314,7 +302,7 @@ async def get_top50(sort_by: str = "final_opportunity_score", limit: int = 300):
         enriched = enrich_batch(products)
     except Exception as e:
         print(f"[top50] DB error: {e}")
-        enriched = enrich_batch(sc.generate_mock_products("top", count=50))
+        enriched = []
 
     valid_sorts = ["final_opportunity_score", "opportunity_score", "quality_score",
                    "monthly_revenue", "total_revenue", "monthly_sales", "total_sales",
@@ -476,11 +464,6 @@ async def get_trending(limit: int = 10):
         print(f"[trending] DB error: {e}")
         trending = []
 
-    if not trending:
-        mock = sc.generate_mock_products("trending", count=30)
-        trending = sorted([p for p in mock if p.get("momentum", 0) > 15],
-                          key=lambda x: x.get("momentum", 0), reverse=True)
-
     return trending[:limit]
 
 
@@ -495,7 +478,7 @@ async def get_stats():
     except Exception as e:
         print(f"[stats] DB error: {e}")
         db_stats = {"total_products": 0, "total_stores": 0, "avg_rating": 0}
-        enriched = sc.generate_mock_products("all", count=50)
+        enriched = []
 
     trending_count = sum(1 for p in enriched if p.get("momentum", 0) > 15)
     top_revenue = max((p.get("monthly_revenue", 0) for p in enriched), default=0)
@@ -527,7 +510,7 @@ async def export_csv(q: str = "", category: str = ""):
         products = await db.get_products(q=q, category=category, limit=10000)
         enriched = [enrich_product(p, q or category) for p in products]
     except Exception:
-        enriched = sc.generate_mock_products(q or category or "export", count=50)
+        enriched = []
 
     output = io.StringIO()
     fieldnames = [

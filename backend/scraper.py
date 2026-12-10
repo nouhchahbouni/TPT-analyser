@@ -914,8 +914,7 @@ def scrape_keyword_sync(keyword: str, count: int = 30) -> List[Dict]:
     except Exception as e:
         print(f"[scraper] ⚠️ Algolia failed for '{keyword}': {e}")
 
-    print(f"[scraper] ⚠️ Using mock data for '{keyword}'")
-    return generate_mock_products(keyword, count)
+    return []
 
 
 def scrape_keyword_real_only(keyword: str, count: int = 40) -> List[Dict]:
@@ -943,11 +942,7 @@ def scrape_store_sync(store_name: str, count: int = 20) -> List[Dict]:
             return products
     except Exception as e:
         print(f"[scraper] Store scrape failed for '{store_name}': {e}")
-    mock = generate_mock_products(store_name, count)
-    for p in mock:
-        p["shop_name"] = store_name.replace("-", " ").title()
-        p["shop_url"] = f"https://www.teacherspayteachers.com/Store/{store_name}"
-    return mock
+    return []
 
 async def scrape_keyword(keyword: str, use_cache: bool = True) -> List[Dict]:
     loop = asyncio.get_event_loop()
