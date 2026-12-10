@@ -396,6 +396,17 @@ def _parse_price(text: str) -> float:
     m = re.search(r"[\d]+\.[\d]{2}|[\d]+", (text or "").replace(",", ""))
     return float(m.group()) if m else 0.0
 
+def _cents_or_dollars(v) -> float | None:
+    """Convert Algolia price field: cents (>100) → dollars, or return as-is."""
+    if v is None:
+        return None
+    v = float(v)
+    return v / 100 if v > 100 else v
+
+def _orig_price(r: dict) -> float | None:
+    """Extract original/compare-at price from any product dict."""
+    return _cents_or_dollars(r.get("originalPrice") or r.get("compareAtPrice") or r.get("compare_at_price"))
+
 def _parse_int(text: str) -> int:
     m = re.search(r"[\d,]+", (text or "").replace(",", ""))
     return int(m.group().replace(",", "")) if m else 0
@@ -479,8 +490,7 @@ def _extract_next_data(soup: BeautifulSoup) -> List[Dict]:
                 continue
             rid = r.get("id") or r.get("resourceId") or ""
             url = r.get("url") or (f"https://www.teacherspayteachers.com/Product/{rid}" if rid else "")
-            price_raw = r.get("price") or r.get("priceInCents", 0)
-            price = float(price_raw) / 100 if isinstance(price_raw, int) and price_raw > 100 else float(price_raw or 0)
+            price = _cents_or_dollars(r.get("price") or r.get("priceInCents", 0)) or 0.0
             rating = float(r.get("rating") or r.get("averageRating") or 0)
             reviews = int(r.get("ratingCount") or r.get("reviewCount") or r.get("totalRatings") or 0)
             shop = r.get("sellerName") or r.get("storeName") or r.get("seller", {}).get("name") or ""
@@ -491,6 +501,7 @@ def _extract_next_data(soup: BeautifulSoup) -> List[Dict]:
                 "title": str(name)[:200],
                 "url": url if url.startswith("http") else f"https://www.teacherspayteachers.com{url}",
                 "price": price,
+                "original_price": _orig_price(r),
                 "rating": rating,
                 "reviews_total": reviews,
                 "thumbnail": thumb,
@@ -580,12 +591,11 @@ def _extract_tpt_state(soup: BeautifulSoup) -> List[Dict]:
                 continue
             rid = r.get("id") or r.get("resourceId") or ""
             url = r.get("url") or (f"https://www.teacherspayteachers.com/Product/{rid}" if rid else "")
-            price_raw = r.get("price") or r.get("priceInCents", 0)
-            price = float(price_raw) / 100 if isinstance(price_raw, int) and price_raw > 100 else float(price_raw or 0)
             products.append({
                 "title": str(name)[:200],
                 "url": url if str(url).startswith("http") else f"https://www.teacherspayteachers.com{url}",
-                "price": price,
+                "price": _cents_or_dollars(r.get("price") or r.get("priceInCents", 0)) or 0.0,
+                "original_price": _orig_price(r),
                 "rating": float(r.get("rating") or r.get("averageRating") or 0),
                 "reviews_total": int(r.get("ratingCount") or r.get("reviewCount") or 0),
                 "thumbnail": r.get("thumbnailUrl") or r.get("previewUrl") or "",
@@ -616,7 +626,8 @@ def _extract_inline_json(soup: BeautifulSoup) -> List[Dict]:
                     products.append({
                         "title": str(name)[:200],
                         "url": obj.get("url", ""),
-                        "price": float(obj.get("price", 0)),
+                        "price": _cents_or_dollars(obj.get("price", 0)) or 0.0,
+                        "original_price": _orig_price(obj),
                         "rating": float(obj.get("rating", 0)),
                         "reviews_total": int(obj.get("reviewCount", 0)),
                         "thumbnail": obj.get("image", ""),
@@ -637,7 +648,8 @@ def _extract_inline_json(soup: BeautifulSoup) -> List[Dict]:
                             products.append({
                                 "title": str(name)[:200],
                                 "url": item.get("url", ""),
-                                "price": float(item.get("price", 0)),
+                                "price": _cents_or_dollars(item.get("price", 0)) or 0.0,
+                                "original_price": _orig_price(item),
                                 "rating": float(item.get("rating", 0)),
                                 "reviews_total": int(item.get("ratingCount", 0)),
                                 "thumbnail": item.get("thumbnailUrl", ""),
@@ -696,9 +708,13 @@ def _parse_search_page(html: str, keyword: str) -> List[Dict]:
             url = link.get("href", "")
             if url and not url.startswith("http"):
                 url = "https://www.teacherspayteachers.com" + url
-            price_el = (card.find(attrs={"data-testid": "price"}) or
-                        card.find(class_=re.compile(r"[Pp]rice")))
+            price_els = card.find_all(class_=re.compile(r"[Pp]rice"))
+            price_el = card.find(attrs={"data-testid": "price"}) or (price_els[0] if price_els else None)
+            orig_el = price_els[1] if len(price_els) > 1 else None  # second price element = original
             price = _parse_price(price_el.get_text() if price_el else "")
+            orig_price_html = _parse_price(orig_el.get_text() if orig_el else "") or None
+            # If original > current, we have a discount; otherwise no discount
+            original_price = orig_price_html if orig_price_html and orig_price_html > price else None
             rating_el = card.find(attrs={"aria-label": re.compile(r"star|rating", re.I)})
             rating = _parse_rating(rating_el.get("aria-label", "") if rating_el else "")
             review_el = (card.find(attrs={"data-testid": "rating-count"}) or
@@ -716,6 +732,7 @@ def _parse_search_page(html: str, keyword: str) -> List[Dict]:
                 "title": title[:200],
                 "url": url,
                 "price": price,
+                "original_price": original_price,
                 "rating": rating,
                 "reviews_total": reviews,
                 "thumbnail": thumbnail,
@@ -833,12 +850,11 @@ def _fetch_tpt_js(keyword: str) -> List[Dict]:
             continue
         rid = r.get("id") or r.get("resourceId") or ""
         url_p = r.get("url") or (f"https://www.teacherspayteachers.com/Product/{rid}" if rid else "")
-        price_raw = r.get("price") or r.get("priceInCents", 0)
-        price = float(price_raw) / 100 if isinstance(price_raw, int) and price_raw > 100 else float(price_raw or 0)
         products.append({
             "title": str(name)[:200],
             "url": url_p if str(url_p).startswith("http") else f"https://www.teacherspayteachers.com{url_p}",
-            "price": price,
+            "price": _cents_or_dollars(r.get("price") or r.get("priceInCents", 0)) or 0.0,
+            "original_price": _orig_price(r),
             "rating": float(r.get("rating") or r.get("averageRating") or 0),
             "reviews_total": int(r.get("ratingCount") or r.get("reviewCount") or 0),
             "thumbnail": r.get("thumbnailUrl") or r.get("previewUrl") or "",
@@ -882,18 +898,10 @@ def _fetch_algolia(keyword: str, count: int = 30) -> List[Dict]:
             continue
         rid = r.get("id") or r.get("objectID") or ""
         url = f"https://www.teacherspayteachers.com/Product/{rid}" if rid else ""
-        def _cents_or_dollars(v) -> float | None:
-            if v is None:
-                return None
-            v = float(v)
-            # TPT Algolia stores prices in cents when value > 100
-            return v / 100 if v > 100 else v
-
         # price = current price (what the buyer pays today, may already be discounted)
         price = _cents_or_dollars(r.get("price", 0)) or 0.0
         # originalPrice / compareAtPrice = price before discount (shown with strikethrough)
-        original_price = _cents_or_dollars(r.get("originalPrice") or r.get("compareAtPrice"))
-        # salePrice is NOT used to override price — it can be stale/different; we trust price
+        original_price = _orig_price(r)
         sale_price = None
         thumb = r.get("thumbnailUrl") or ""
         if not thumb and r.get("previewImages"):
