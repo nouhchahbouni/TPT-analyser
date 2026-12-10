@@ -864,7 +864,7 @@ def _fetch_algolia(keyword: str, count: int = 30) -> List[Dict]:
             "query": keyword,
             "hitsPerPage": count,
             "attributesToRetrieve": [
-                "name", "price", "salePrice", "originalPrice", "compareAtPrice",
+                "name", "price", "originalPrice", "compareAtPrice",
                 "rating", "ratingCount", "id",
                 "sellerName", "storeUrlName", "thumbnailUrl",
                 "isBestSeller", "previewImages", "gradeMin", "gradeMax",
@@ -882,23 +882,19 @@ def _fetch_algolia(keyword: str, count: int = 30) -> List[Dict]:
             continue
         rid = r.get("id") or r.get("objectID") or ""
         url = f"https://www.teacherspayteachers.com/Product/{rid}" if rid else ""
-        def _cents_or_dollars(v) -> float:
+        def _cents_or_dollars(v) -> float | None:
             if v is None:
                 return None
             v = float(v)
+            # TPT Algolia stores prices in cents when value > 100
             return v / 100 if v > 100 else v
 
-        price_raw = r.get("price", 0)
-        price = _cents_or_dollars(price_raw) or 0.0
-        # TPT Algolia may return salePrice (current discounted price) and originalPrice/compareAtPrice
-        sale_price_raw = r.get("salePrice")
-        original_price_raw = r.get("originalPrice") or r.get("compareAtPrice")
-        sale_price = _cents_or_dollars(sale_price_raw)
-        original_price = _cents_or_dollars(original_price_raw)
-        # Normalise: if sale_price is set and lower than price, price is the sale price
-        if sale_price is not None and sale_price < price:
-            original_price = original_price or price
-            price = sale_price
+        # price = current price (what the buyer pays today, may already be discounted)
+        price = _cents_or_dollars(r.get("price", 0)) or 0.0
+        # originalPrice / compareAtPrice = price before discount (shown with strikethrough)
+        original_price = _cents_or_dollars(r.get("originalPrice") or r.get("compareAtPrice"))
+        # salePrice is NOT used to override price — it can be stale/different; we trust price
+        sale_price = None
         thumb = r.get("thumbnailUrl") or ""
         if not thumb and r.get("previewImages"):
             thumb = r["previewImages"][0].get("url", "") if isinstance(r["previewImages"], list) else ""
