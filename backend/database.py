@@ -138,6 +138,15 @@ async def upsert_product(product: Dict[str, Any]) -> int:
               "category", "grade_level", "shop_name", "shop_url", "date_published",
               "thumbnail", "keyword_searched", "scraped_at", "sale_price", "original_price"]
 
+    # Float/null fields must default to None, not "" (empty string breaks FLOAT columns)
+    _float_fields = {"price", "rating", "sale_price", "original_price"}
+
+    def _get(f):
+        v = product.get(f)
+        if v is None:
+            return None if f in _float_fields else ""
+        return v
+
     if DATABASE_URL:
         conn = await _pg_conn()
         try:
@@ -146,7 +155,7 @@ async def upsert_product(product: Dict[str, Any]) -> int:
             update_set = ", ".join(
                 f"{f} = EXCLUDED.{f}" for f in fields if f != "url"
             )
-            values = [product.get(f, "") for f in fields]
+            values = [_get(f) for f in fields]
             row = await conn.fetchrow(
                 f"""
                 INSERT INTO products ({cols}) VALUES ({placeholders})
@@ -168,13 +177,13 @@ async def upsert_product(product: Dict[str, Any]) -> int:
             if row:
                 product_id = row["id"]
                 set_clause = ", ".join(f"{f} = ?" for f in fields if f != "url")
-                values = [product.get(f, "") for f in fields if f != "url"]
+                values = [_get(f) for f in fields if f != "url"]
                 values.append(product_id)
                 await db.execute(f"UPDATE products SET {set_clause} WHERE id = ?", values)
             else:
                 placeholders = ", ".join("?" for _ in fields)
                 cols = ", ".join(fields)
-                values = [product.get(f, "") for f in fields]
+                values = [_get(f) for f in fields]
                 await db.execute(f"INSERT INTO products ({cols}) VALUES ({placeholders})", values)
                 async with db.execute("SELECT last_insert_rowid()") as cursor:
                     result = await cursor.fetchone()
