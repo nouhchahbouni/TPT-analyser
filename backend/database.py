@@ -440,24 +440,34 @@ async def is_cache_valid(keyword: str) -> bool:
 
 
 async def delete_mock_products() -> int:
-    """Delete fake/mock products identified by picsum.photos thumbnails."""
+    """Delete fake/mock products: picsum thumbnails OR non-TPT URLs."""
+    # A real TPT product URL always contains teacherspayteachers.com
+    # Mock products use picsum.photos thumbnails and/or fake URLs
+    conditions_pg = """
+        thumbnail ILIKE '%picsum.photos%'
+        OR (url IS NOT NULL AND url != '' AND url NOT ILIKE '%teacherspayteachers.com%')
+    """
+    conditions_sqlite = """
+        thumbnail LIKE '%picsum.photos%'
+        OR (url IS NOT NULL AND url != '' AND url NOT LIKE '%teacherspayteachers.com%')
+    """
     if DATABASE_URL:
         conn = await _pg_conn()
         try:
-            result = await conn.execute(
-                "DELETE FROM products WHERE thumbnail ILIKE '%picsum.photos%'"
-            )
-            return int(result.split()[-1]) if result else 0
+            result = await conn.execute(f"DELETE FROM products WHERE {conditions_pg}")
+            count = int(result.split()[-1]) if result else 0
+            print(f"[db] Deleted {count} mock/fake products")
+            return count
         finally:
             await conn.close()
     else:
         import aiosqlite
         async with aiosqlite.connect(DB_PATH) as db:
-            cursor = await db.execute(
-                "DELETE FROM products WHERE thumbnail LIKE '%picsum.photos%'"
-            )
+            cursor = await db.execute(f"DELETE FROM products WHERE {conditions_sqlite}")
             await db.commit()
-            return cursor.rowcount
+            count = cursor.rowcount
+            print(f"[db] Deleted {count} mock/fake products")
+            return count
 
 
 async def set_cache(keyword: str):

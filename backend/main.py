@@ -161,6 +161,14 @@ async def startup():
     except Exception as e:
         print(f"[startup] DB init failed: {e}")
 
+    # Clean mock/fake products immediately on every startup
+    try:
+        deleted = await db.delete_mock_products()
+        if deleted:
+            print(f"[startup] Cleaned {deleted} mock products from DB")
+    except Exception as e:
+        print(f"[startup] Mock cleanup failed: {e}")
+
     asyncio.create_task(_auto_scrape_loop())
     print("[startup] Auto-scrape loop started")
 
