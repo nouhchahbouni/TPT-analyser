@@ -37,7 +37,7 @@ const COLS = [
 
 export default function ProductTable({ products = [], loading = false }) {
   const [sortKey, setSortKey] = useState('final_opportunity_score')
-  const [sortDir, setSortDir] = useState(-1)
+  const [sortDir, setSortDir] = useState(1)  // 1 = desc (best first), -1 = asc
 
   const handleSort = (key) => {
     if (!COLS.find(c => c.key === key)?.sortable) return
@@ -52,7 +52,8 @@ export default function ProductTable({ products = [], loading = false }) {
   const sorted = [...products].sort((a, b) => {
     const av = a[sortKey] ?? 0
     const bv = b[sortKey] ?? 0
-    if (typeof av === 'string') return sortDir * av.localeCompare(bv)
+    if (typeof av === 'string') return sortDir * bv.localeCompare(av)
+    // sortDir=1 → desc (high first), sortDir=-1 → asc (low first)
     return sortDir * ((bv || 0) - (av || 0))
   })
 
@@ -86,7 +87,7 @@ export default function ProductTable({ products = [], loading = false }) {
               >
                 {col.label}
                 {col.sortable && sortKey === col.key && (
-                  <span style={{ marginLeft: 4 }}>{sortDir === -1 ? '↓' : '↑'}</span>
+                  <span style={{ marginLeft: 4 }}>{sortDir === 1 ? '↓' : '↑'}</span>
                 )}
               </th>
             ))}
