@@ -47,9 +47,17 @@ async def init_db():
                     date_published TEXT DEFAULT '',
                     thumbnail TEXT DEFAULT '',
                     keyword_searched TEXT DEFAULT '',
-                    scraped_at TEXT DEFAULT ''
+                    scraped_at TEXT DEFAULT '',
+                    sale_price FLOAT8 DEFAULT NULL,
+                    original_price FLOAT8 DEFAULT NULL
                 )
             """)
+            # Add columns for existing tables (idempotent)
+            for col, typ in [("sale_price", "FLOAT8"), ("original_price", "FLOAT8")]:
+                try:
+                    await conn.execute(f"ALTER TABLE products ADD COLUMN {col} {typ} DEFAULT NULL")
+                except Exception:
+                    pass
             await conn.execute("""
                 CREATE TABLE IF NOT EXISTS saved_products (
                     id SERIAL PRIMARY KEY,
@@ -91,9 +99,17 @@ async def init_db():
                     date_published TEXT DEFAULT '',
                     thumbnail TEXT DEFAULT '',
                     keyword_searched TEXT DEFAULT '',
-                    scraped_at TEXT DEFAULT ''
+                    scraped_at TEXT DEFAULT '',
+                    sale_price REAL DEFAULT NULL,
+                    original_price REAL DEFAULT NULL
                 )
             """)
+            # Add columns for existing tables (idempotent)
+            for col in ["sale_price", "original_price"]:
+                try:
+                    await db.execute(f"ALTER TABLE products ADD COLUMN {col} REAL DEFAULT NULL")
+                except Exception:
+                    pass
             await db.execute("""
                 CREATE TABLE IF NOT EXISTS saved_products (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -120,7 +136,7 @@ async def upsert_product(product: Dict[str, Any]) -> int:
     fields = ["url", "title", "price", "rating", "reviews_total", "reviews_30j",
               "favoris", "downloads", "has_bestseller", "has_image", "desc_words",
               "category", "grade_level", "shop_name", "shop_url", "date_published",
-              "thumbnail", "keyword_searched", "scraped_at"]
+              "thumbnail", "keyword_searched", "scraped_at", "sale_price", "original_price"]
 
     if DATABASE_URL:
         conn = await _pg_conn()

@@ -141,8 +141,15 @@ export default function ProductTable({ products = [], loading = false }) {
               </td>
 
               {/* Prix */}
-              <td style={{ padding: '8px 12px', fontWeight: 600 }}>
-                ${p.price?.toFixed(2) || '0.00'}
+              <td style={{ padding: '8px 12px' }}>
+                {p.original_price && p.original_price > p.price ? (
+                  <div>
+                    <span style={{ fontWeight: 700, color: '#dc2626' }}>${p.price?.toFixed(2)}</span>
+                    <span style={{ marginLeft: 4, fontSize: 11, color: '#9ca3af', textDecoration: 'line-through' }}>${p.original_price?.toFixed(2)}</span>
+                  </div>
+                ) : (
+                  <span style={{ fontWeight: 600 }}>${p.price?.toFixed(2) || '0.00'}</span>
+                )}
               </td>
 
               {/* Reviews */}

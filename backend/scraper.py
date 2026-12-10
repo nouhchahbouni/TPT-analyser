@@ -864,7 +864,8 @@ def _fetch_algolia(keyword: str, count: int = 30) -> List[Dict]:
             "query": keyword,
             "hitsPerPage": count,
             "attributesToRetrieve": [
-                "name", "price", "rating", "ratingCount", "id",
+                "name", "price", "salePrice", "originalPrice", "compareAtPrice",
+                "rating", "ratingCount", "id",
                 "sellerName", "storeUrlName", "thumbnailUrl",
                 "isBestSeller", "previewImages", "gradeMin", "gradeMax",
                 "subjectList", "resourceTypeList",
@@ -881,8 +882,23 @@ def _fetch_algolia(keyword: str, count: int = 30) -> List[Dict]:
             continue
         rid = r.get("id") or r.get("objectID") or ""
         url = f"https://www.teacherspayteachers.com/Product/{rid}" if rid else ""
+        def _cents_or_dollars(v) -> float:
+            if v is None:
+                return None
+            v = float(v)
+            return v / 100 if v > 100 else v
+
         price_raw = r.get("price", 0)
-        price = float(price_raw) / 100 if isinstance(price_raw, int) and price_raw > 100 else float(price_raw or 0)
+        price = _cents_or_dollars(price_raw) or 0.0
+        # TPT Algolia may return salePrice (current discounted price) and originalPrice/compareAtPrice
+        sale_price_raw = r.get("salePrice")
+        original_price_raw = r.get("originalPrice") or r.get("compareAtPrice")
+        sale_price = _cents_or_dollars(sale_price_raw)
+        original_price = _cents_or_dollars(original_price_raw)
+        # Normalise: if sale_price is set and lower than price, price is the sale price
+        if sale_price is not None and sale_price < price:
+            original_price = original_price or price
+            price = sale_price
         thumb = r.get("thumbnailUrl") or ""
         if not thumb and r.get("previewImages"):
             thumb = r["previewImages"][0].get("url", "") if isinstance(r["previewImages"], list) else ""
@@ -890,6 +906,8 @@ def _fetch_algolia(keyword: str, count: int = 30) -> List[Dict]:
             "title": str(name)[:200],
             "url": url,
             "price": price,
+            "sale_price": sale_price,
+            "original_price": original_price,
             "rating": float(r.get("rating") or 0),
             "reviews_total": int(r.get("ratingCount") or 0),
             "thumbnail": thumb,
